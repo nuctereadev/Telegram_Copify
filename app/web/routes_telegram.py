@@ -104,7 +104,8 @@ def telegram_verify():
         flash("Invalid code.", "error")
         return redirect(url_for("telegram.telegram_status"))
     try:
-        me = manager.sign_in(form.phone.data.strip(), form.code.data.strip(), form.password.data or None)
+        phone = (form.phone.data or "").strip()
+        me = manager.sign_in(phone, form.code.data.strip(), form.password.data or None)
         emit("telegram_connected", {"username": me.get("username"), "id": me.get("id")})
         flash(
             f"Telegram account connected: {me.get('first_name') or ''} (@{me.get('username') or me.get('id')}).",

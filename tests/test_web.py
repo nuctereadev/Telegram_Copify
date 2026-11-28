@@ -430,6 +430,7 @@ class StubTelethonManager:
         self.sent_phones = []
         self.ensure_calls = 0
         self.reset_calls = 0
+        self.sign_in_calls = []
 
     @property
     def configured(self):
@@ -459,6 +460,10 @@ class StubTelethonManager:
     def send_code(self, phone):
         self.sent_phones.append(phone)
         return "hash"
+
+    def sign_in(self, phone, code, password=None):
+        self.sign_in_calls.append((phone, code, password))
+        return {"id": 42, "username": "tester", "first_name": "Test"}
 
 
 def _stub_telethon(monkeypatch, **kwargs):
@@ -526,6 +531,17 @@ def test_telegram_send_code_resets_invalid_session(logged_in_client, monkeypatch
     assert stub.reset_calls == 1
     assert stub.sent_phones == ["+15551234567"]
     assert b"Login code sent" in response.data
+
+
+def test_telegram_verify_accepts_code_without_reentering_phone(logged_in_client, monkeypatch):
+    """The verify form does not render the phone field; it must not be required."""
+    logged_in_client.get("/lang/en")
+    stub = _stub_telethon(monkeypatch, connected=True)
+    response = logged_in_client.post(
+        "/telegram/verify", data={"code": "12345"}, follow_redirects=True
+    )
+    assert b"Invalid code." not in response.data
+    assert stub.sign_in_calls == [("", "12345", None)]
 
 
 def test_telegram_send_code_blocked_when_disconnected(logged_in_client, monkeypatch):

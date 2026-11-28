@@ -209,6 +209,8 @@ class TelegramPhoneForm(FlaskForm):
 
 
 class TelegramCodeForm(FlaskForm):
-    phone = StringField("Phone", validators=[DataRequired(), Length(max=32)])
+    # The phone is already known from the send-code step; the manager falls
+    # back to its pending phone when this optional field is left blank.
+    phone = StringField("Phone", validators=[Optional(), Length(max=32)])
     code = StringField("Login code", validators=[DataRequired(), Length(max=16)])
     password = PasswordField("2FA password (only if enabled)", validators=[Optional(), Length(max=255)])
