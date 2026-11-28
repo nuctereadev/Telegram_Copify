@@ -1,19 +1,32 @@
 {% extends "base.html" %}
 {% block title %}{{ t('login_page') }}{% endblock %}
 {% block content %}
-<h1>{{ t('login') }}</h1>
-<div class="card">
-  <form method="post" action="{{ url_for('auth.login') }}">
-    {{ form.hidden_tag() }}
-    <div class="form-row">
-      <label>{{ t('username') }}</label>
-      {{ form.username() }}
+<div class="login-wrapper">
+  <div class="login-card">
+    <div class="login-brand">
+      <span class="brand-logo">C</span>
+      <span class="brand-name">Copify</span>
     </div>
-    <div class="form-row">
-      <label>{{ t('password') }}</label>
-      {{ form.password() }}
-    </div>
-    <div style="margin-top:14px"><button class="btn primary">{{ t('login_btn') }}</button></div>
-  </form>
+    <h1>{{ t('login') }}</h1>
+    <p class="muted login-subtitle">Sign in to your admin panel</p>
+    <form method="post" action="{{ url_for('auth.login') }}">
+      {{ form.hidden_tag() }}
+      <div class="form-row">
+        <label>{{ t('username') }}</label>
+        {{ form.username() }}
+      </div>
+      <div class="form-row">
+        <label>{{ t('password') }}</label>
+        <div class="password-wrap">
+          {{ form.password() }}
+          <button type="button" class="pw-toggle" onclick="togglePw()">Show</button>
+        </div>
+      </div>
+      <div style="margin-top:14px"><button class="btn primary login-btn">{{ t('login_btn') }}</button></div>
+    </form>
+  </div>
 </div>
+<script>
+function togglePw(){var i=document.querySelector('.password-wrap input');var b=document.querySelector('.pw-toggle');if(i.type==='password'){i.type='text';b.textContent='Hide';}else{i.type='password';b.textContent='Show';}}
+</script>
 {% endblock %}
