@@ -60,7 +60,7 @@ def test_restrict_windows_acl_removes_other_trustees_then_grants_only_account(mo
             )()
         return Process()
 
-    monkeypatch.setattr(file_permissions.os, "name", "nt")
+    monkeypatch.setattr(file_permissions, "_is_windows", lambda: True)
     monkeypatch.setattr(file_permissions.subprocess, "run", fake_run)
 
     assert restrict_windows_acl(target, account="SAANA\\pc") is True
@@ -77,7 +77,7 @@ def test_restrict_sensitive_path_reports_acl_failure_without_raising(monkeypatch
     def fail(*_args, **_kwargs):
         raise AclError("icacls unavailable")
 
-    monkeypatch.setattr(file_permissions.os, "name", "nt")
+    monkeypatch.setattr(file_permissions, "_is_windows", lambda: True)
     monkeypatch.setattr(file_permissions, "restrict_windows_acl", fail)
 
     file_permissions.restrict_sensitive_path(target)
@@ -85,14 +85,14 @@ def test_restrict_sensitive_path_reports_acl_failure_without_raising(monkeypatch
 
 
 def test_missing_path_is_a_noop(monkeypatch, tmp_path):
-    monkeypatch.setattr(file_permissions.os, "name", "nt")
+    monkeypatch.setattr(file_permissions, "_is_windows", lambda: True)
     assert restrict_windows_acl(tmp_path / "missing.key", account="SAANA\\pc") is False
 
 
 def test_non_windows_is_a_noop(monkeypatch, tmp_path):
     target = tmp_path / "secret.key"
     target.write_text("dummy", encoding="utf-8")
-    monkeypatch.setattr(file_permissions.os, "name", "posix")
+    monkeypatch.setattr(file_permissions, "_is_windows", lambda: False)
     assert restrict_windows_acl(target, account="SAANA\\pc") is False
 
 
@@ -100,7 +100,7 @@ def test_non_windows_is_a_noop(monkeypatch, tmp_path):
 def test_icacls_failure_raises_acl_error(monkeypatch, tmp_path, code):
     target = tmp_path / "secret.key"
     target.write_text("dummy", encoding="utf-8")
-    monkeypatch.setattr(file_permissions.os, "name", "nt")
+    monkeypatch.setattr(file_permissions, "_is_windows", lambda: True)
 
     def fake_run(command, **_kwargs):
         return type(

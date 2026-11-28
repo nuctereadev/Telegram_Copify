@@ -25,6 +25,16 @@ _ACL_ENV = "COPIER_ACL_ACCOUNT"
 _TRUSTEE_RE = re.compile(r"^(.+?):\(")
 
 
+def _is_windows() -> bool:
+    """Platform check in one place.
+
+    Tests simulate Windows by patching this helper rather than the global
+    ``os.name``: changing ``os.name`` also flips pathlib's Path flavor, which
+    breaks path handling on POSIX hosts.
+    """
+    return os.name == "nt"
+
+
 class AclError(RuntimeError):
     """Raised when a requested Windows ACL change cannot be completed."""
 
@@ -43,7 +53,7 @@ def acl_account() -> str | None:
 
 def restrict_path(path: Path | str) -> None:
     """Apply owner-only POSIX modes; no Windows mutation (see sensitive helper)."""
-    if os.name == "nt":
+    if _is_windows():
         return
     target = Path(path)
     try:
@@ -165,7 +175,7 @@ def restrict_windows_acl(path: Path | str, account: str | None = None) -> bool:
     Returns ``False`` when the path does not exist or the OS is not Windows.
     Raises :class:`AclError` if ``icacls`` cannot complete the change.
     """
-    if os.name != "nt":
+    if not _is_windows():
         return False
     target = Path(path)
     if not target.exists():
@@ -184,7 +194,7 @@ def restrict_windows_acl(path: Path | str, account: str | None = None) -> bool:
 def restrict_sensitive_path(path: Path | str, account: str | None = None) -> None:
     """Apply POSIX modes and, on Windows, a single-account NTFS ACL."""
     restrict_path(path)
-    if os.name != "nt":
+    if not _is_windows():
         return
     try:
         restrict_windows_acl(path, account)
@@ -195,7 +205,7 @@ def restrict_sensitive_path(path: Path | str, account: str | None = None) -> Non
 
 def query_windows_acl(path: Path | str) -> str:
     """Raw ``icacls`` output for evidence; no file contents are read."""
-    if os.name != "nt":
+    if not _is_windows():
         return ""
     code, output = _run_icacls(str(Path(path)))
     if code != 0:
