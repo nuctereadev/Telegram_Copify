@@ -757,9 +757,11 @@ def review():
                     "reasons": json.loads(detection.reasons_json) if detection and detection.reasons_json else [],
                 }
             )
-    return render_template(
-        "review.html", items=items, learn_form=LearnRuleForm(), edit_form=ReviewEditForm()
-    )
+        # Render while the session is open so template access to ORM objects
+        # cannot trigger detached-instance lazy loads.
+        return render_template(
+            "review.html", items=items, learn_form=LearnRuleForm(), edit_form=ReviewEditForm()
+        )
 
 
 @bp.route("/review/<int:review_id>/approve", methods=["POST"])

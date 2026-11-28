@@ -3,32 +3,47 @@
 {% block content %}
 <h1>{{ t('review_page') }}</h1>
 
-{% if reviews %}
-<div class="card">
-  <div class="table-wrap">
-    <table>
-      <tr><th>{{ t('message') }}</th><th>{{ t('source') }}</th><th>{{ t('score') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
-      {% for r in reviews %}
-      <tr>
-        <td>{{ (r.message.text or '')[:100] }}</td>
-        <td>{{ r.message.source_id }}</td>
-        <td>{{ r.score }}</td>
-        <td><span class="badge amber">{{ r.decision | status_label }}</span></td>
-        <td>
-          <form class="inline-form" method="post" action="{{ url_for('main.review_approve', review_id=r.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn small success">{{ t('approve') }}</button>
-          </form>
-          <form class="inline-form" method="post" action="{{ url_for('main.review_reject', review_id=r.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn small danger">{{ t('reject') }}</button>
-          </form>
-        </td>
-      </tr>
-      {% endfor %}
-    </table>
+{% if items %}
+{% for item in items %}
+{% set review = item.review %}
+{% set message = item.message %}
+{% set detection = item.detection %}
+<div class="card" style="margin-bottom:18px">
+  <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap">
+    <strong>#{{ review.id }} · {{ t('message') }} {{ message.id }}</strong>
+    <span class="badge amber">{{ review.decision | status_label }}</span>
   </div>
+  <p class="muted">{{ t('source') }}: {{ message.source_id }} | {{ t('score') }}: {{ detection.score if detection else 0 }}</p>
+  <p>{{ (message.text or '')[:1000] }}</p>
+  {% if item.reasons %}
+  <p class="muted"><strong>{{ t('reasons') }}:</strong></p>
+  <ul>{% for reason in item.reasons %}<li class="muted">{{ reason }}</li>{% endfor %}</ul>
+  {% endif %}
+  <div class="form-row" style="margin-top:14px">
+    <form class="inline-form" method="post" action="{{ url_for('main.review_approve', review_id=review.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn small success">{{ t('approve') }}</button>
+    </form>
+    <form class="inline-form" method="post" action="{{ url_for('main.review_reject', review_id=review.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn small danger">{{ t('reject') }}</button>
+    </form>
+  </div>
+  <form method="post" action="{{ url_for('main.review_edit', review_id=review.id) }}" style="margin-top:14px">
+    {{ edit_form.hidden_tag() }}
+    <label>{{ t('edited_text') }}</label>
+    {{ edit_form.text(rows=3, value=message.text or '') }}
+    <div style="margin-top:8px"><button class="btn small primary">{{ t('edit_and_approve') }}</button></div>
+  </form>
+  <form method="post" action="{{ url_for('main.review_learn', review_id=review.id) }}" style="margin-top:14px">
+    {{ learn_form.hidden_tag() }}
+    <label>{{ t('keyword') }}</label>
+    {{ learn_form.rule() }}
+    {{ learn_form.value(placeholder=t('value')) }}
+    <div style="margin-top:8px"><button class="btn small">{{ t('learn_rule') }}</button></div>
+  </form>
 </div>
+{% endfor %}
 {% else %}
 <p class="muted">{{ t('no_reviews') }}</p>
 {% endif %}

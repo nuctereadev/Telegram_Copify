@@ -276,6 +276,32 @@ def test_review_reject(sources_and_destination, logged_in_client):
         assert message.status == "rejected"
 
 
+def test_review_page_lists_pending_review(sources_and_destination, logged_in_client):
+    """The review center must render pending reviews, not the empty state."""
+    from app.i18n import load
+
+    source, destination = sources_and_destination
+    with SessionLocal() as session:
+        make_route(session, source, destination)
+        session.commit()
+        message = make_message(
+            session,
+            source,
+            text="🔥 فروش ویژه ReviewCenterXYZ خرید کنید",
+            status="collected",
+        )
+        session.commit()
+        assert pipeline.process_collected_message(session, message.id) == "review"
+        session.commit()
+
+    logged_in_client.get("/lang/en")
+    response = logged_in_client.get("/review")
+    assert response.status_code == 200
+    assert load("en")["review_page"] in response.data.decode("utf-8")
+    assert load("en")["no_reviews"] not in response.data.decode("utf-8")
+    assert b"ReviewCenterXYZ" in response.data
+
+
 def test_queue_retry_and_cancel(sources_and_destination, logged_in_client):
     source, destination = sources_and_destination
     with SessionLocal() as session:
