@@ -5,6 +5,7 @@
 
 <div class="card">
   <p class="muted">{{ t('status_label') }} <span class="badge {{ 'green' if connection == 'connected' else 'red' }}">{{ connection | status_label }}</span></p>
+  {% if last_error %}<p class="muted" data-testid="telegram-last-error">{{ last_error }}</p>{% endif %}
   {% if configured %}
   <p class="muted">{{ t('authorized') }}: {{ t('yes') if authorized else t('no') }}</p>
   {% if me %}<p class="muted">{{ me.first_name }} (@{{ me.username }})</p>{% endif %}

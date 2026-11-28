@@ -444,6 +444,34 @@ def test_telegram_page_reports_connection_state(logged_in_client, monkeypatch):
     assert stub.ensure_calls >= 1  # page visit ensures the client runs
 
 
+def test_telegram_page_survives_auth_key_error(logged_in_client, monkeypatch):
+    """A duplicated/invalid Telegram session must not turn /telegram into a 500."""
+    stub = _stub_telethon(monkeypatch, connected=True)
+
+    def broken_get_me():
+        from telethon.errors import AuthKeyDuplicatedError
+
+        raise AuthKeyDuplicatedError("session invalid")
+
+    stub.get_me = broken_get_me
+    logged_in_client.get("/lang/en")
+    response = logged_in_client.get("/telegram")
+    assert response.status_code == 200
+    assert b"Connection details are available in server logs." in response.data
+    assert b"Traceback" not in response.data
+
+
+def test_channel_network_renders_with_routes(logged_in_client, session):
+    """The template reads Route.source/destination; they must stay attached."""
+    source = make_source(session)
+    destination = make_destination(session)
+    make_route(session, source, destination)
+    session.commit()
+    response = logged_in_client.get("/channel-network")
+    assert response.status_code == 200
+    assert b"@destchannel" in response.data
+
+
 def test_telegram_send_code_when_connected(logged_in_client, monkeypatch):
     logged_in_client.get("/lang/en")
     stub = _stub_telethon(monkeypatch, connected=True)

@@ -148,13 +148,16 @@ def channel_network():
         for sid, cnt in src_counts.items():
             if cnt > 3:
                 suggestions.append(f"Source id {sid} has {cnt} routes; check for duplicate publishing.")
-    return render_template(
-        "channel_network.html",
-        sources=sources,
-        destinations=destinations,
-        routes=routes,
-        suggestions=suggestions,
-    )
+        # The template walks Route.source / Route.destination relationships.
+        # Render while the session is still open, otherwise those lazy loads
+        # raise DetachedInstanceError once the context manager exits.
+        return render_template(
+            "channel_network.html",
+            sources=sources,
+            destinations=destinations,
+            routes=routes,
+            suggestions=suggestions,
+        )
 
 
 @bp.route("/")

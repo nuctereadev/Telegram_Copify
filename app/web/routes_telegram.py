@@ -27,11 +27,21 @@ def telegram_status():
         manager.ensure_connected()
     except Exception:
         logger.exception("telethon ensure_connected failed on status page")
-    me = manager.get_me() if manager.configured else None
+    # A status probe must never break the page: Telethon can raise auth/session
+    # errors (e.g. AuthKeyDuplicatedError) even when ensure_connected() passed.
+    status_error = manager.last_connect_error
+    me = None
+    if manager.configured:
+        try:
+            me = manager.get_me()
+        except Exception as exc:
+            message, reference = public_error("Telegram status check")
+            log_sensitive_error(logger, "telegram_status_get_me", exc, reference)
+            status_error = status_error or message
     # Raw provider errors can contain phone numbers or internal details. Keep
     # them in server logs; the UI only needs a safe status hint.
     safe_last_error = (
-        "Connection details are available in server logs." if manager.last_connect_error else None
+        "Connection details are available in server logs." if status_error else None
     )
     return render_template(
         "telegram.html",
