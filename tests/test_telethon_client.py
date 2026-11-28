@@ -354,3 +354,43 @@ def test_connection_status_exposes_reconnecting_and_auth_failed():
     manager._retry_disabled = False
     manager._flood_wait_until = time.monotonic() + 30
     assert manager.connection_status == "rate_limited"
+
+
+def test_reset_session_clears_auth_failed_and_allows_new_code(monkeypatch):
+    monkeypatch.setattr(telethon, "TelegramClient", FakeClient)
+    manager = make_manager(session_name="t-reset-session")
+    manager.session_file.write_bytes(b"stale-auth-key")
+    manager._retry_disabled = True
+    manager._connect_error = "AuthKeyDuplicatedError"
+    assert manager.connection_status == "auth_failed"
+
+    manager.reset_session()
+    try:
+        assert not manager.session_file.exists()
+        assert manager._retry_disabled is False
+        assert manager.last_connect_error is None
+        assert manager.connection_status == "connected"
+        # The fresh auth key can now be used to request a login code.
+        assert manager.send_code("+15550000000") == "phone-code-hash-123"
+    finally:
+        manager.stop()
+
+
+def test_log_out_resets_session_even_when_remote_logout_fails(monkeypatch):
+    class BadLogoutClient(FakeClient):
+        async def log_out(self):
+            raise RuntimeError("AuthKeyDuplicatedError")
+
+    monkeypatch.setattr(telethon, "TelegramClient", BadLogoutClient)
+    manager = make_manager(session_name="t-logout-reset")
+    manager.start()
+    try:
+        manager._client.authorized = True
+        manager.session_file.write_bytes(b"stale-auth-key")
+        manager._retry_disabled = True
+        manager.log_out()
+        assert not manager.session_file.exists()
+        assert manager._retry_disabled is False
+        assert manager.connection_status == "connected"
+    finally:
+        manager.stop()

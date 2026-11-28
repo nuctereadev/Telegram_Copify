@@ -515,11 +515,43 @@ class TelethonManager:
             "first_name": getattr(me, "first_name", None),
         }
 
+    def reset_session(self) -> None:
+        """Drop the current session and start a fresh client.
+
+        Required after an invalid/duplicated auth key: the failed auth key is
+        stored on disk, so simply retrying or logging out remotely cannot
+        recover. A fresh client generates a new auth key and allows a new
+        phone-code sign-in.
+        """
+        self.stop()
+        self.session_file.unlink(missing_ok=True)
+        with self._lock:
+            self._retry_disabled = False
+            self._connect_error = None
+            self._connect_done.clear()
+            self._state = STATE_DISCONNECTED
+            self._flood_wait_until = 0.0
+            self._reconnect_backoff = RECONNECT_BACKOFF_START
+            self._last_reconnect_attempt = None
+        try:
+            self.start()
+        except TelegramNotConnectedError as exc:
+            # The stale session is already gone. A network failure on the
+            # immediate reconnect must not be reported as a reset failure.
+            logger.warning("Telegram reconnect after session reset pending: %s", exc)
+
     def log_out(self) -> None:
-        if self._client is not None and self.is_authorized():
-            self._call(self._client.log_out(), timeout=60)
-        if self.session_file.exists():
-            self.session_file.unlink(missing_ok=True)
+        # Remote logout is best-effort: an invalidated auth key can make the
+        # RPC fail, but the local session must still be removed and reset.
+        try:
+            if self._client is not None and self.is_authorized():
+                self._call(self._client.log_out(), timeout=60)
+        except Exception as exc:  # noqa: BLE001 - detail stays in server logs
+            logger.warning(
+                "Telegram logout failed locally; resetting session anyway (type=%s)",
+                type(exc).__name__,
+            )
+        self.reset_session()
 
     def get_me(self) -> dict | None:
         if self._client is None:

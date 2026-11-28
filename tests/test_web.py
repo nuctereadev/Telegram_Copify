@@ -422,12 +422,14 @@ def test_api_status_requires_login(client):
 class StubTelethonManager:
     """Stand-in for the Telethon manager used by the Telegram account routes."""
 
-    def __init__(self, connected=True, configured=True, last_error=None):
+    def __init__(self, connected=True, configured=True, last_error=None, status=None):
         self._connected = connected
         self._configured = configured
         self._last_error = last_error
+        self._status = status
         self.sent_phones = []
         self.ensure_calls = 0
+        self.reset_calls = 0
 
     @property
     def configured(self):
@@ -435,7 +437,13 @@ class StubTelethonManager:
 
     @property
     def connection_status(self):
-        return "connected" if self._connected else "disconnected"
+        return self._status or ("connected" if self._connected else "disconnected")
+
+    def reset_session(self):
+        self.reset_calls += 1
+        self._status = None
+        self._connected = True
+        self._last_error = None
 
     @property
     def last_connect_error(self):
@@ -506,6 +514,18 @@ def test_telegram_send_code_when_connected(logged_in_client, monkeypatch):
     assert stub.sent_phones == ["+15551234567"]
     page = logged_in_client.get("/telegram")
     assert b"Login code sent" in page.data
+
+
+def test_telegram_send_code_resets_invalid_session(logged_in_client, monkeypatch):
+    """The send-code button must clear a stale auth key before requesting a code."""
+    logged_in_client.get("/lang/en")
+    stub = _stub_telethon(monkeypatch, connected=False, status="auth_failed")
+    response = logged_in_client.post(
+        "/telegram/connect", data={"phone": "+15551234567"}, follow_redirects=True
+    )
+    assert stub.reset_calls == 1
+    assert stub.sent_phones == ["+15551234567"]
+    assert b"Login code sent" in response.data
 
 
 def test_telegram_send_code_blocked_when_disconnected(logged_in_client, monkeypatch):

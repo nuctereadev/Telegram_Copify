@@ -66,8 +66,18 @@ def telegram_connect():
     if not form.validate_on_submit():
         flash("Invalid phone number.", "error")
         return redirect(url_for("telegram.telegram_status"))
-    # Initialize/connect the client before attempting to send a code.
-    manager.ensure_connected()
+    # An invalid/duplicated auth key disables retries; the only way to request
+    # a fresh code is to drop that stale session first.
+    try:
+        if manager.connection_status == "auth_failed":
+            manager.reset_session()
+        else:
+            manager.ensure_connected()
+    except Exception as exc:
+        message, reference = public_error("Telegram session reset")
+        log_sensitive_error(logger, "telegram_connect_reset", exc, reference)
+        flash(message, "error")
+        return redirect(url_for("telegram.telegram_status"))
     if manager.connection_status != "connected":
         message, reference = public_error("Telegram connection check")
         log_sensitive_error(
