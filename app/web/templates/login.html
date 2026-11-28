@@ -7,22 +7,22 @@
       <span class="brand-logo">C</span>
       <span class="brand-name">Copify</span>
     </div>
-    <h1>{{ t('login') }}</h1>
-    <p class="muted login-subtitle">Sign in to your admin panel</p>
-    <form method="post" action="{{ url_for('auth.login') }}">
+    <h1 class="login-title">{{ t('login') }}</h1>
+    <p class="login-subtitle muted">Sign in to your admin panel</p>
+    <form method="post" action="{{ url_for('auth.login') }}" class="login-form">
       {{ form.hidden_tag() }}
-      <div class="form-row">
+      <div class="login-field">
         <label>{{ t('username') }}</label>
-        {{ form.username() }}
+        {{ form.username(class="login-input") }}
       </div>
-      <div class="form-row">
+      <div class="login-field">
         <label>{{ t('password') }}</label>
         <div class="password-wrap">
-          {{ form.password() }}
+          {{ form.password(class="login-input") }}
           <button type="button" class="pw-toggle" onclick="togglePw()">Show</button>
         </div>
       </div>
-      <div style="margin-top:14px"><button class="btn primary login-btn">{{ t('login_btn') }}</button></div>
+      <button type="submit" class="btn primary login-btn">{{ t('login_btn') }}</button>
     </form>
   </div>
 </div>

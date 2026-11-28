@@ -230,6 +230,10 @@ textarea { min-height: 84px; resize: vertical; }
 }
 [data-theme="dark"] body { background: var(--bg); color: var(--ink); }
 .auth-only { max-width: 480px; margin: 0 auto; padding-top: 80px; }
+.login-field { margin-bottom: 16px; }
+.login-field label { display: block; margin-bottom: 6px; font-weight: 500; font-size: 13px; color: var(--ink); }
+.login-input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--panel); color: var(--ink); }
+.login-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .login-wrapper { display: flex; align-items: center; justify-content: center; min-height: 70vh; padding: 20px; }
 .login-card { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 32px; box-shadow: var(--shadow); }
 .login-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
@@ -237,7 +241,18 @@ textarea { min-height: 84px; resize: vertical; }
 .password-wrap { position: relative; display: flex; align-items: center; }
 .password-wrap input { flex: 1; padding-right: 60px; }
 .pw-toggle { position: absolute; right: 8px; background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; }
-.login-btn { width: 100%; }
+.login-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; }
+.login-card { max-width: 420px; padding: 36px 32px; box-shadow: 0 4px 24px rgba(0,0,0,.08); border-radius: 12px; }
+.login-brand { justify-content: center; margin-bottom: 24px; }
+.login-brand .brand-logo { font-size: 28px; color: var(--accent); font-weight: 700; }
+.login-brand .brand-name { font-size: 22px; font-weight: 600; }
+.login-title { font-size: 20px; font-weight: 600; margin: 0 0 4px 0; text-align: center; }
+.login-subtitle { margin: 0 0 24px 0; text-align: center; font-size: 13px; }
+.password-wrap .login-input { padding-inline-end: 60px; }
+.pw-toggle { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 4px 8px; }
+.login-remember { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.login-remember input { width: auto; }
+.remember-label { font-size: 13px; color: var(--muted); margin: 0; }
 @media (max-width: 480px) {
   .login-card { padding: 20px; }
 }
