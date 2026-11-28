@@ -10,6 +10,9 @@
   <script>
     (function(){var t=localStorage.getItem('copify-theme');if(t)document.documentElement.setAttribute('data-theme',t);})();
   </script>
+  <script>
+    (function(){var t=localStorage.getItem('copify-theme');if(t)document.documentElement.setAttribute('data-theme',t);})();
+  </script>
 </head>
 <body>
 {% if current_user.is_authenticated %}
@@ -39,7 +42,7 @@
       <a href="{{ url_for('main.set_language', lang='fa') }}" class="lang-btn {{ 'active' if lang == 'fa' }}">FA</a>
       <a href="{{ url_for('main.set_language', lang='en') }}" class="lang-btn {{ 'active' if lang == 'en' }}">EN</a>
     </div>
-    <button class="theme-toggle" id="theme-toggle" type="button" onclick="toggleTheme()" title="Toggle theme">
+    <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle theme">
       <span class="theme-icon" id="theme-icon">D</span>
     </button>
     <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
@@ -79,11 +82,7 @@
 <div class="toasts" id="toasts"></div>
 
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-<script>
-function updateThemeIcon(){var c=document.documentElement.getAttribute('data-theme')||'light';var i=document.getElementById('theme-icon');if(i)i.textContent=c==='dark'?'L':'D';}
-function toggleTheme(){var h=document.documentElement;var c=h.getAttribute('data-theme')||'light';var n=c==='dark'?'light':'dark';h.setAttribute('data-theme',n);localStorage.setItem('copify-theme',n);updateThemeIcon();}
-(function(){var t=localStorage.getItem('copify-theme');if(t)document.documentElement.setAttribute('data-theme',t);updateThemeIcon();})();
-</script>
+
 {% block scripts %}{% endblock %}
 </body>
 </html>

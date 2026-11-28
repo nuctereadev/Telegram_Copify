@@ -12,6 +12,33 @@
     setTimeout(function () { el.remove(); }, 5000);
   }
 
+  // Theme management
+  function updateThemeIcon() {
+    var c = document.documentElement.getAttribute('data-theme') || 'light';
+    var i = document.getElementById('theme-icon');
+    if (i) i.textContent = c === 'dark' ? 'L' : 'D';
+  }
+  function toggleTheme() {
+    var h = document.documentElement;
+    var c = h.getAttribute('data-theme') || 'light';
+    var n = c === 'dark' ? 'light' : 'dark';
+    h.setAttribute('data-theme', n);
+    localStorage.setItem('copify-theme', n);
+    updateThemeIcon();
+  }
+  // Apply saved theme immediately (before DOM ready)
+  (function () {
+    var t = localStorage.getItem('copify-theme');
+    if (t) document.documentElement.setAttribute('data-theme', t);
+  })();
+
+  // Bind theme toggle button
+  document.addEventListener('DOMContentLoaded', function () {
+    var btn = document.getElementById('theme-toggle');
+    if (btn) btn.addEventListener('click', toggleTheme);
+    updateThemeIcon();
+  });
+
   // Confirmation dialogs for destructive actions
   document.addEventListener("submit", function (event) {
     var form = event.target;
