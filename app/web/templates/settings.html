@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ t('settings_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('settings') }}</h1>
+
+<div class="card">
+  <p class="muted">Database: {{ app_config.database_url }}</p>
+  <p class="muted">{{ t('developed_by') }} <a href="{{ developer_github }}" target="_blank" rel="noopener noreferrer">{{ developer_name }}</a></p>
+</div>
+
+<div class="card">
+  <form method="post" action="{{ url_for('config.settings_save') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row">
+      <label>{{ t('footer_global_template') }}</label>
+      {{ form.footer_template() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('publisher_strategy') }}</label>
+      {{ form.publisher_strategy() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('global_rate_limit') }} (max)</label>
+      {{ form.global_rate_max() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('global_rate_limit') }} (window s)</label>
+      {{ form.global_rate_window() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('max_attempts') }}</label>
+      {{ form.max_attempts() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('cross_source_dedupe') }}</label>
+      {{ form.cross_source_dedupe() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('publishing_enabled') }}</label>
+      {{ form.publishing_enabled() }}
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('save_settings') }}</button></div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ t('logs_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('logs') }}</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('recent_errors') }}</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Time</th><th>Context</th><th>Error</th></tr>
+      {% for e in api_errors %}
+      <tr>
+        <td class="muted">{{ e.created_at.strftime('%m-%d %H:%M:%S') if e.created_at else '-' }}</td>
+        <td>{{ e.context }}</td>
+        <td class="mono muted">{{ e.message[:120] if e.message else '-' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="muted">{{ t('no_errors') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('recent_publishing') }}</h2>
+  <div class="table-wrap">
+    <table>
+      <tr><th>Time</th><th>Action</th><th>Status</th></tr>
+      {% for p in publishing %}
+      <tr>
+        <td class="muted">{{ p.created_at.strftime('%m-%d %H:%M:%S') if p.created_at else '-' }}</td>
+        <td>{{ p.action }}</td>
+        <td><span class="badge {{ 'green' if p.status == 'success' else 'red' }}">{{ p.status }}</span></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="muted">{{ t('no_errors') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

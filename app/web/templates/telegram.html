@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ t('telegram_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('telegram') }}</h1>
+
+<div class="card">
+  <p class="muted">Status: <span class="badge {{ 'green' if connection == 'connected' else 'red' }}">{{ connection }}</span></p>
+  {% if configured %}
+  <p class="muted">Authorized: {{ 'yes' if authorized else 'no' }}</p>
+  {% if me %}<p class="muted">{{ me.first_name }} (@{{ me.username }})</p>{% endif %}
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('send_code') }}</h2>
+  <form method="post" action="{{ url_for('telegram.telegram_connect') }}">
+    {{ phone_form.hidden_tag() }}
+    <div class="form-row">
+      <label>{{ t('phone_number') }}</label>
+      {{ phone_form.phone() }}
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('send_code') }}</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('verify_code') }}</h2>
+  <form method="post" action="{{ url_for('telegram.telegram_verify') }}">
+    {{ code_form.hidden_tag() }}
+    <div class="form-row">
+      <label>Code</label>
+      {{ code_form.code() }}
+    </div>
+    <div class="form-row">
+      <label>2FA Password (if needed)</label>
+      {{ code_form.password() }}
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('verify_code') }}</button></div>
+  </form>
+</div>
+
+{% if configured %}
+<div class="card">
+  <form method="post" action="{{ url_for('telegram.telegram_logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn danger">Logout</button>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

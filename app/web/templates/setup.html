@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ t('setup_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('setup') }}</h1>
+<div class="card">
+  <p>Create the first admin account to get started.</p>
+  <form method="post" action="{{ url_for('auth.setup') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row">
+      <label>Username</label>
+      {{ form.username() }}
+    </div>
+    <div class="form-row">
+      <label>{{ t('password') }}</label>
+      {{ form.password() }}
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('create_admin') }}</button></div>
+  </form>
+</div>
+{% endblock %}

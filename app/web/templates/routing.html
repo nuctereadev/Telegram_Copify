@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ t('routing_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('routing') }}</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('add_route') }}</h2>
+  <form method="post" action="{{ url_for('main.routing_add') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row-3">
+      <div>
+        <label>{{ t('source') }}</label>
+        {{ form.source_id() }}
+      </div>
+      <div>
+        <label>{{ t('destination') }}</label>
+        {{ form.destination_id() }}
+      </div>
+      <div>
+        <label>{{ t('ad_thresholds') }}</label>
+        {{ form.review_threshold() }} / {{ form.reject_threshold() }}
+      </div>
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('add_route_btn') }}</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <tr><th>{{ t('source') }}</th><th>{{ t('destination') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
+      {% for route in routes %}
+      <tr>
+        <td>{{ route.source.title or route.source.username }}</td>
+        <td>{{ route.destination.name or route.destination.chat_id }}</td>
+        <td><span class="badge {{ 'green' if route.is_active else 'gray' }}">{{ t('active') if route.is_active else t('paused') }}</span></td>
+        <td>
+          <form class="inline-form" method="post" action="{{ url_for('main.routing_delete', route_id=route.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small danger">{{ t('delete') }}</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">{{ t('no_routes') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

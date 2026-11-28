@@ -1,0 +1,28 @@
+[Unit]
+Description=Copify (admin panel + workers)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=copier
+Group=copier
+WorkingDirectory=/opt/telegram-copier
+EnvironmentFile=/opt/telegram-copier/.env
+# run.py enforces one runtime per DATA_DIR; do not run a second unit/manual
+# process against the same data directory.
+# Schema is owned by Alembic: run.py applies `upgrade head` on a fresh DB. For
+# an existing runtime-managed DB, stop the unit, back up DATA_DIR and restart
+# once with ALLOW_SCHEMA_UPGRADE=1 in the environment; then remove the flag.
+ExecStart=/opt/telegram-copier/.venv/bin/python run.py
+Restart=always
+RestartSec=5
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/telegram-copier/data
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ t('destinations_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('destinations') }}</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('add_destination') }}</h2>
+  <form method="post" action="{{ url_for('main.destination_add') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row-3">
+      <div>
+        <label>{{ t('chat_id') }}</label>
+        {{ form.chat_id(placeholder="@channel or -1001234567890") }}
+      </div>
+      <div>
+        <label>{{ t('destination_name') }}</label>
+        {{ form.name() }}
+      </div>
+      <div>
+        <label>{{ t('footer_template') }}</label>
+        {{ form.footer_template() }}
+      </div>
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('add_destination_btn') }}</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <tr>
+        <th>{{ t('name') }}</th><th>{{ t('chat_id') }}</th><th>{{ t('status') }}</th><th>{{ t('rate_limit') }}</th><th>{{ t('actions') }}</th>
+      </tr>
+      {% for dest in destinations %}
+      <tr>
+        <td><b>{{ dest.name or dest.chat_id }}</b></td>
+        <td class="mono">{{ dest.chat_id }}</td>
+        <td><span class="badge {{ 'green' if dest.is_active else 'gray' }}">{{ t('active') if dest.is_active else t('paused') }}</span></td>
+        <td>{{ dest.rate_limit_max }}/{{ dest.rate_limit_window_seconds }}s</td>
+        <td>
+          <div class="btn-row">
+            <form class="inline-form" method="post" action="{{ url_for('main.destination_toggle', destination_id=dest.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small warn">{{ t('pause') if dest.is_active else t('resume') }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('main.destination_delete', destination_id=dest.id) }}" data-confirm="Delete this destination?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small danger">{{ t('delete') }}</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">{{ t('no_destinations') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

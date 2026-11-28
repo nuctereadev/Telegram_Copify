@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Preview{% endblock %}
+{% block content %}
+<h1>Message Preview</h1>
+<div class="card">
+  <h3>Original</h3>
+  <pre>{{ message.text or '' }}</pre>
+</div>
+{% if processed %}
+<div class="card">
+  <h3>Processed</h3>
+  <pre>{{ processed.text }}</pre>
+</div>
+{% endif %}
+<div class="card">
+  <h3>Meta</h3>
+  <p>Source: {{ source.title if source else '-' }}</p>
+  <p>Destination: {{ destination.name if destination else '-' }}</p>
+</div>
+{% endblock %}

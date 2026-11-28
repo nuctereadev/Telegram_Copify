@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}{{ t('source_channels') }}{% endblock %}
+{% block content %}
+<h1>{{ t('source_channels') }}</h1>
+
+{% if telegram_connected != 'connected' %}
+<div class="flash flash-error">{{ t('telegram_mtproto') }} not connected. Connect in
+<a href="{{ url_for('telegram.telegram_status') }}">{{ t('telegram') }}</a>.</div>
+{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('add_source') }}</h2>
+  <form method="post" action="{{ url_for('main.source_add') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row-3">
+      <div>
+        <label>{{ t('channel_username_or_id') }}</label>
+        {{ form.username(placeholder="@channel or -1001234567890") }}
+      </div>
+      <div>
+        <label>{{ t('monitoring_interval') }}</label>
+        {{ form.monitor_interval() }}
+      </div>
+      <div>
+        <label>{{ t('priority') }}</label>
+        {{ form.priority() }}
+      </div>
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('add_source_btn') }}</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <tr>
+        <th>{{ t('channel') }}</th><th>{{ t('status') }}</th><th>{{ t('connection') }}</th><th>{{ t('interval') }}</th><th>{{ t('priority') }}</th>
+        <th>{{ t('last_checked') }}</th><th>{{ t('collected') }}</th><th>{{ t('published') }}</th><th>{{ t('rejected') }}</th><th>{{ t('errors') }}</th><th>{{ t('actions') }}</th>
+      </tr>
+      {% for source in sources %}
+      <tr>
+        <td>
+          <b>{{ source.title or source.username }}</b><br>
+          <span class="muted mono">{{ source.username or source.peer_id }}</span>
+        </td>
+        <td><span class="badge {{ 'green' if source.is_active else 'gray' }}">{{ t('active') if source.is_active else t('paused') }}</span></td>
+        <td><span class="badge {{ 'green' if source.connection_status == 'connected' else ('red' if source.connection_status == 'error' else 'gray') }}">{{ source.connection_status }}</span></td>
+        <td>{{ source.monitor_interval }}s</td>
+        <td>{{ source.priority }}</td>
+        <td class="muted">{{ source.last_checked_at.strftime('%m-%d %H:%M') if source.last_checked_at else t('never') }}</td>
+        <td>{{ source.collected_count }}</td>
+        <td>{{ source.published_count }}</td>
+        <td>{{ source.rejected_count }}</td>
+        <td>{{ source.error_count }}</td>
+        <td>
+          <div class="btn-row">
+            <form class="inline-form" method="post" action="{{ url_for('main.source_test', source_id=source.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small">{{ t('test') }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('main.source_rescan', source_id=source.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small">{{ t('scan_now') }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('main.source_toggle', source_id=source.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small warn">{{ t('pause') if source.is_active else t('resume') }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('main.source_delete', source_id=source.id) }}" data-confirm="{{ t('delete_source_confirm') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small danger">{{ t('delete') }}</button>
+            </form>
+          </div>
+          <details style="margin-top:6px">
+            <summary class="muted" style="cursor:pointer">{{ t('edit') }}</summary>
+            <form method="post" action="{{ url_for('main.source_edit', source_id=source.id) }}" style="margin-top:8px">
+              {{ form.hidden_tag() }}
+              <div class="form-row-3">
+                <div>
+                  <label>{{ t('username') }}</label>
+                  <input type="text" name="username" value="{{ source.username or '' }}">
+                </div>
+                <div>
+                  <label>{{ t('interval') }} (s)</label>
+                  <input type="number" name="monitor_interval" value="{{ source.monitor_interval }}" min="10">
+                </div>
+                <div>
+                  <label>{{ t('priority') }}</label>
+                  <input type="number" name="priority" value="{{ source.priority }}" min="0">
+                </div>
+              </div>
+              <div style="margin-top:10px"><button class="btn small primary">{{ t('save') }}</button></div>
+            </form>
+          </details>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="11" class="muted">{{ t('no_sources') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

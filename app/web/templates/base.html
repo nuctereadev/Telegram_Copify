@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{% block title %}{{ t('dashboard') }}{% endblock %} · Copify Pro</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23248bf2'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <span class="brand-logo">✦</span>
+    <span class="brand-name">Copify</span>
+  </div>
+  <nav>
+    <a href="{{ url_for('main.dashboard') }}" class="{{ 'active' if request.endpoint == 'main.dashboard' }}"><span class="ico">▦</span> {{ t('dashboard') }}</a>
+    <a href="{{ url_for('main.sources') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('main.source') }}"><span class="ico">⇩</span> {{ t('sources') }}</a>
+    <a href="{{ url_for('main.destinations') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('main.destination') }}"><span class="ico">⇧</span> {{ t('destinations') }}</a>
+    <a href="{{ url_for('main.routing') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('main.routing') }}"><span class="ico">⇄</span> {{ t('routing') }}</a>
+    <a href="{{ url_for('main.channel_network') }}" class="{{ 'active' if request.endpoint == 'main.channel_network' }}"><span class="ico">🌐</span> Channel Network</a>
+    <a href="{{ url_for('main.queue') }}" class="{{ 'active' if request.endpoint == 'main.queue' }}"><span class="ico">≣</span> {{ t('queue') }}</a>
+    <a href="{{ url_for('main.review') }}" class="{{ 'active' if request.endpoint == 'main.review' }}" id="nav-review"><span class="ico">☑</span> {{ t('review') }}</a>
+    <a href="{{ url_for('config.ads') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.ads') }}"><span class="ico">⚠</span> {{ t('ads') }}</a>
+    <a href="{{ url_for('config.filters') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.filters') }}"><span class="ico">⛃</span> {{ t('filters') }}</a>
+    <a href="{{ url_for('config.replacement') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.replacement') }}"><span class="ico">⇌</span> {{ t('replacement') }}</a>
+    <a href="{{ url_for('telegram.telegram_status') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('telegram.') }}"><span class="ico">✆</span> {{ t('telegram') }}</a>
+    <a href="{{ url_for('config.settings') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.settings') }}"><span class="ico">⚙</span> {{ t('settings') }}</a>
+    <a href="{{ url_for('config.logs') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.logs') }}"><span class="ico">☰</span> {{ t('logs') }}</a>
+  </nav>
+  <div class="sidebar-footer">
+    <span class="live-dot" id="live-dot" title="Live updates"></span>
+    <div class="lang-switch">
+      <a href="{{ url_for('main.set_language', lang='fa') }}" class="{{ 'active' if lang == 'fa' }}">FA</a>
+      <a href="{{ url_for('main.set_language', lang='en') }}" class="{{ 'active' if lang == 'en' }}">EN</a>
+    </div>
+    <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="logout-link">{{ t('logout') }} ({{ current_user.username }})</button>
+    </form>
+  </div>
+</aside>
+
+<div class="topbar">
+  <button class="menu-toggle" id="menu-toggle" type="button">☰</button>
+  <div class="topbar-status">
+    <span class="status-chip" id="chip-publishing">publishing: …</span>
+    <span class="status-chip" id="chip-telegram">telegram: …</span>
+    <span class="status-chip" id="chip-queue">queue: …</span>
+    <span class="status-chip" id="chip-review">review: …</span>
+  </div>
+</div>
+
+<main class="content">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flashes">
+        {% for category, message in messages %}
+          <div class="flash flash-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="app-footer">
+  <span>{{ t('developed_by') }} <a href="{{ developer_github }}" target="_blank" rel="noopener noreferrer">{{ developer_name }}</a> ({{ developer_github_username }})</span>
+</footer>
+<div class="toasts" id="toasts"></div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

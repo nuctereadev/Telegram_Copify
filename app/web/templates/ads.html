@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ t('ads_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('ads') }}</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('thresholds') }}</h2>
+  <form method="post" action="{{ url_for('config.ads_thresholds') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row-3">
+      <div>
+        <label>{{ t('review_threshold') }}</label>
+        {{ form.review_threshold() }}
+      </div>
+      <div>
+        <label>{{ t('reject_threshold') }}</label>
+        {{ form.reject_threshold() }}
+      </div>
+      <div style="display:flex; align-items:end">
+        <button class="btn primary">{{ t('save_thresholds') }}</button>
+      </div>
+    </div>
+  </form>
+</div>
+{% endblock %}

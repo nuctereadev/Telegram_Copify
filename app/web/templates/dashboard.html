@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ t('title_dashboard') }}{% endblock %}
+{% block content %}
+<h1>{{ t('dashboard') }}</h1>
+
+<div class="grid grid-4">
+  <div class="card stat">
+    <div class="stat-value blue">{{ stats.total_sources }}</div>
+    <div class="stat-label">{{ t('total_sources') }} ({{ stats.active_sources }} {{ t('active') }})</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value blue">{{ stats.total_destinations }}</div>
+    <div class="stat-label">{{ t('destinations') }}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value">{{ stats.collected }}</div>
+    <div class="stat-label">{{ t('collected_posts') }}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value green">{{ stats.published }}</div>
+    <div class="stat-label">{{ t('published_posts') }}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value red">{{ stats.rejected_ads }}</div>
+    <div class="stat-label">{{ t('rejected_ads') }}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value amber">{{ stats.awaiting_review }}</div>
+    <div class="stat-label">{{ t('awaiting_review') }}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value">{{ stats.queue_size }}</div>
+    <div class="stat-label">{{ t('queue_size') }}</div>
+  </div>
+  <div class="card stat">
+    <div class="stat-value {{ 'red' if stats.failed_jobs else '' }}">{{ stats.failed_jobs }}</div>
+    <div class="stat-label">{{ t('failed_jobs') }}</div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 style="margin-top:0">{{ t('worker_status') }}</h2>
+    <div class="detail-list">
+      <dt>{{ t('telegram_mtproto') }}</dt><dd>
+        <span class="badge {{ 'green' if telegram_connected == 'connected' else 'red' }}">{{ telegram_connected }}</span>
+      </dd>
+      <dt>{{ t('publishing') }}</dt><dd>
+        <span class="badge {{ 'green' if publishing_enabled else 'amber' }}">{{ t('enabled') if publishing_enabled else t('paused') }}</span>
+      </dd>
+      <dt>{{ t('queue') }}</dt><dd>
+        {{ t('pending') }}: <b>{{ counts.pending }}</b> | {{ t('processing') }}: <b>{{ counts.processing }}</b> |
+        {{ t('published') }}: <b>{{ counts.published }}</b> | {{ t('dead') }}: <b>{{ counts.dead }}</b>
+      </dd>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">{{ t('recent_activity') }}</h2>
+    {% if activity %}
+      <table>
+        {% for item in activity %}
+          <tr>
+            <td><span class="badge blue">{{ item.kind }}</span></td>
+            <td class="muted mono">{{ item.created_at.strftime('%m-%d %H:%M:%S') }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+    {% else %}
+      <p class="muted">{{ t('no_activity') }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

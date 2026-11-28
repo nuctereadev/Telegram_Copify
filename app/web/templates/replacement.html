@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Text Replacement{% endblock %}
+{% block content %}
+<h1>Text &amp; Identity Replacement</h1>
+<p class="muted">Rules run in priority order (lowest first). Identifier rules keep the original exact-match behavior; phrase rules are Unicode-safe; regex rules are statically validated against ReDoS patterns.</p>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ 'Edit rule #' ~ editing_rule.id if editing_rule else 'Add replacement rule' }}</h2>
+  <form method="post" action="{{ url_for('config.replacement_edit', rule_id=editing_rule.id) if editing_rule else url_for('config.replacement_add') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row">
+      <div><label>Rule name</label>{{ form.name(placeholder="e.g. Rename campaign") }}</div>
+      <div><label>Execution priority</label>{{ form.priority(placeholder="0") }}</div>
+    </div>
+    <div class="form-row">
+      <div><label>Operation</label>{{ form.operation() }}</div>
+      <div><label>Match as</label>{{ form.match_type() }}</div>
+    </div>
+    <div class="form-row">
+      <div><label>Scope</label>{{ form.scope() }}</div>
+      <div><label>Scope ID (source / destination / route)</label>{{ form.scope_id(placeholder="leave empty for Global") }}</div>
+    </div>
+    <div class="form-row">
+      <div><label>Source text / pattern</label>{{ form.source_identifier(placeholder="@OldChannel, تخفیف, or a regex") }}</div>
+      <div><label>Replacement text</label>{{ form.destination_identifier(placeholder="@MyChannel or جایگزین") }}</div>
+    </div>
+    <div class="form-row">
+      <div><label>Section start</label>{{ form.section_start(placeholder="only for Delete section") }}</div>
+      <div><label>Section end</label>{{ form.section_end(placeholder="only for Delete section") }}</div>
+    </div>
+    <div class="form-row" style="align-items:center;gap:24px">
+      <label class="checkbox">{{ form.is_active() }} Active</label>
+      <label class="checkbox">{{ form.case_sensitive() }} Case sensitive</label>
+    </div>
+    <div style="margin-top:12px" class="btn-row">
+      <button class="btn primary">{{ 'Save rule' if editing_rule else 'Add rule' }}</button>
+      {% if editing_rule %}<a class="btn" href="{{ url_for('config.replacement') }}">Cancel</a>{% endif %}
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Preview before publish</h2>
+  <p class="muted">Preview applies the same rule engine to your sample text. Choose a scope and ID to see the rules that would apply in that context.</p>
+  <form method="post" action="{{ url_for('config.replacement_preview') }}">
+    {{ preview_form.hidden_tag() }}
+    <div class="form-row">
+      <div><label>Rule scope</label>{{ preview_form.scope() }}</div>
+      <div><label>Scope ID</label>{{ preview_form.scope_id(placeholder="optional for Global") }}</div>
+    </div>
+    <div style="margin-top:10px"><label>Preview text</label>{{ preview_form.text(rows=5, placeholder="Paste a message here") }}</div>
+    <div style="margin-top:10px"><label>Entities JSON (optional, UTF-16 offsets)</label>{{ preview_form.entities_json(rows=3, placeholder='[{"type":"bold","offset":0,"length":5}]') }}</div>
+    <div style="margin-top:12px"><button class="btn primary">Run preview</button></div>
+  </form>
+
+  {% if preview_result %}
+  <div style="margin-top:16px">
+    <h3>Result{% if preview_scope %} <span class="badge blue">{{ preview_scope }}</span>{% endif %}</h3>
+    <div class="form-row">
+      <div>
+        <strong>Before</strong>
+        <pre class="preview-box">{{ preview_before }}</pre>
+      </div>
+      <div>
+        <strong>After</strong>
+        <pre class="preview-box">{{ preview_result.text }}</pre>
+      </div>
+    </div>
+    {% if preview_result.applied %}
+    <p class="muted">Applied rules:
+      {% for outcome in preview_result.applied %}
+      <span class="badge green">{{ outcome.rule.label }} ({{ outcome.matches }})</span>
+      {% endfor %}
+    </p>
+    {% endif %}
+    {% if preview_result.errors %}
+    <p class="text-danger">Rule warnings: {{ preview_result.errors | join('; ') }}</p>
+    {% endif %}
+    <details>
+      <summary>Entities after replacement</summary>
+      <pre class="preview-box">{{ preview_result.entities | tojson(indent=2) if preview_result.entities else '[]' }}</pre>
+    </details>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <tr>
+        <th>Priority</th><th>Name</th><th>Scope</th><th>Operation</th>
+        <th>Source</th><th>Replacement</th><th>Active</th><th>Actions</th>
+      </tr>
+      {% for rule in rules %}
+      <tr>
+        <td class="mono">{{ rule.priority }}</td>
+        <td>{{ rule.name or '—' }}</td>
+        <td><span class="badge blue">{{ rule.scope }}{% if rule.scope_id %} #{{ rule.scope_id }}{% endif %}</span></td>
+        <td>
+          <span class="badge">{{ rule.operation }}</span>
+          <span class="muted">{{ rule.match_type }}</span>
+          {% if rule.operation == 'delete_section' %}
+          <div class="muted mono">{{ rule.section_start }} … {{ rule.section_end }}</div>
+          {% endif %}
+        </td>
+        <td class="mono">{{ rule.source_identifier or '—' }}</td>
+        <td class="mono">{{ rule.destination_identifier or '—' }}</td>
+        <td><span class="badge {{ 'green' if rule.is_active else 'gray' }}">{{ 'on' if rule.is_active else 'off' }}</span></td>
+        <td>
+          <div class="btn-row">
+            <a class="btn small" href="{{ url_for('config.replacement', edit=rule.id) }}">Edit</a>
+            <form class="inline-form" method="post" action="{{ url_for('config.replacement_toggle', rule_id=rule.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small warn">{{ 'Disable' if rule.is_active else 'Enable' }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('config.replacement_delete', rule_id=rule.id) }}" data-confirm="Delete this replacement rule?">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small danger">Delete</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="muted">No replacement rules. Add one here, or use “Add identity replacement” on the Routing page.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

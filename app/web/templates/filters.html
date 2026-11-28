@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ t('filters_page') }}{% endblock %}
+{% block content %}
+<h1>{{ t('filters') }}</h1>
+
+<div class="card">
+  <h2 style="margin-top:0">{{ t('add_filter') }}</h2>
+  <form method="post" action="{{ url_for('config.filter_add') }}">
+    {{ form.hidden_tag() }}
+    <div class="form-row-3">
+      <div>
+        <label>{{ t('filter_type') }}</label>
+        {{ form.filter_type() }}
+      </div>
+      <div>
+        <label>{{ t('pattern') }}</label>
+        {{ form.pattern() }}
+      </div>
+      <div>
+        <label>{{ t('scope') if 'scope' in (t.__globals__ if hasattr(t,'__globals__') else {}) else 'Scope' }}</label>
+        {{ form.scope() if form.scope is defined else '' }}
+      </div>
+    </div>
+    <div style="margin-top:14px"><button class="btn primary">{{ t('add_filter') }}</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <tr><th>{{ t('filter_type') }}</th><th>{{ t('pattern') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
+      {% for f in filters %}
+      <tr>
+        <td>{{ f.filter_type }}</td>
+        <td class="mono">{{ f.pattern }}</td>
+        <td><span class="badge {{ 'green' if f.is_active else 'gray' }}">{{ t('active') if f.is_active else t('paused') }}</span></td>
+        <td>
+          <form class="inline-form" method="post" action="{{ url_for('config.filter_delete', filter_id=f.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small danger">{{ t('delete') }}</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="muted">{{ t('no_filters') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}
