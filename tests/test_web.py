@@ -70,6 +70,7 @@ def test_protected_routes_redirect_to_login(client):
 
 
 def test_login_rejects_bad_credentials(client):
+    client.get("/lang/en")
     response = client.post("/login", data={"username": "admin", "password": "wrongpassword"})
     assert response.status_code == 200
     assert b"Invalid username or password" in response.data
@@ -344,6 +345,7 @@ def test_queue_uncertain_job_requires_manual_confirmation(sources_and_destinatio
         session.commit()
         job_id = job.id
 
+    logged_in_client.get("/lang/en")
     response = logged_in_client.get("/queue?status=needs_confirm")
     assert response.status_code == 200
     assert b"Manual confirm required" in response.data
@@ -435,6 +437,7 @@ def _stub_telethon(monkeypatch, **kwargs):
 
 def test_telegram_page_reports_connection_state(logged_in_client, monkeypatch):
     stub = _stub_telethon(monkeypatch, connected=True)
+    logged_in_client.get("/lang/en")
     response = logged_in_client.get("/telegram")
     assert response.status_code == 200
     assert b"connected" in response.data
@@ -442,6 +445,7 @@ def test_telegram_page_reports_connection_state(logged_in_client, monkeypatch):
 
 
 def test_telegram_send_code_when_connected(logged_in_client, monkeypatch):
+    logged_in_client.get("/lang/en")
     stub = _stub_telethon(monkeypatch, connected=True)
     response = logged_in_client.post("/telegram/connect", data={"phone": "+15551234567"})
     assert response.status_code == 302
@@ -451,6 +455,7 @@ def test_telegram_send_code_when_connected(logged_in_client, monkeypatch):
 
 
 def test_telegram_send_code_blocked_when_disconnected(logged_in_client, monkeypatch):
+    logged_in_client.get("/lang/en")
     stub = _stub_telethon(monkeypatch, connected=False, last_error="network down")
     response = logged_in_client.post(
         "/telegram/connect", data={"phone": "+15551234567"}, follow_redirects=True
@@ -463,6 +468,7 @@ def test_telegram_send_code_blocked_when_disconnected(logged_in_client, monkeypa
 
 
 def test_telegram_connect_rejects_missing_config(logged_in_client, monkeypatch):
+    logged_in_client.get("/lang/en")
     stub = _stub_telethon(monkeypatch, connected=False, configured=False)
     response = logged_in_client.post(
         "/telegram/connect", data={"phone": "+15551234567"}, follow_redirects=True
@@ -558,6 +564,7 @@ def test_replacement_edit_prefills_and_updates_rule(logged_in_client):
 def test_replacement_add_rejects_unsafe_regex(logged_in_client):
     from app.models import ReplacementRule
 
+    logged_in_client.get("/lang/en")
     response = logged_in_client.post(
         "/replacement/add",
         data={
@@ -597,6 +604,7 @@ def test_replacement_preview_shows_before_and_after(logged_in_client):
             )
         )
         session.commit()
+    logged_in_client.get("/lang/en")
     response = logged_in_client.post(
         "/replacement/preview",
         data={"scope": "global", "scope_id": "", "text": "تخفیف 😀", "entities_json": ""},
@@ -609,6 +617,7 @@ def test_replacement_preview_shows_before_and_after(logged_in_client):
 
 
 def test_replacement_preview_rejects_malformed_entities(logged_in_client):
+    logged_in_client.get("/lang/en")
     response = logged_in_client.post(
         "/replacement/preview",
         data={

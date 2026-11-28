@@ -7,7 +7,7 @@
   <h2 style="margin-top:0">{{ t('recent_errors') }}</h2>
   <div class="table-wrap">
     <table>
-      <tr><th>Time</th><th>Context</th><th>Error</th></tr>
+      <tr><th>{{ t('time') }}</th><th>{{ t('context') }}</th><th>{{ t('error') }}</th></tr>
       {% for e in api_errors %}
       <tr>
         <td class="muted">{{ e.created_at.strftime('%m-%d %H:%M:%S') if e.created_at else '-' }}</td>
@@ -25,12 +25,12 @@
   <h2 style="margin-top:0">{{ t('recent_publishing') }}</h2>
   <div class="table-wrap">
     <table>
-      <tr><th>Time</th><th>Action</th><th>Status</th></tr>
+      <tr><th>{{ t('time') }}</th><th>{{ t('action') }}</th><th>{{ t('status') }}</th></tr>
       {% for p in publishing %}
       <tr>
         <td class="muted">{{ p.created_at.strftime('%m-%d %H:%M:%S') if p.created_at else '-' }}</td>
         <td>{{ p.action }}</td>
-        <td><span class="badge {{ 'green' if p.status == 'success' else 'red' }}">{{ p.status }}</span></td>
+        <td><span class="badge {{ 'green' if p.status == 'success' else 'red' }}">{{ p.status | status_label }}</span></td>
       </tr>
       {% else %}
       <tr><td colspan="3" class="muted">{{ t('no_errors') }}</td></tr>

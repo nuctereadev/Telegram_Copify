@@ -125,6 +125,7 @@ def test_session_cookie_is_httponly_and_samesite():
 
 
 def test_login_throttle_locks_repeated_failures(client):
+    client.get("/lang/en")
     for _ in range(5):
         response = client.post("/login", data={"username": "admin", "password": "wrong"})
         assert response.status_code == 200

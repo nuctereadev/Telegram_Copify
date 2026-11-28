@@ -1,26 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Channel Network{% endblock %}
+{% block title %}{{ t('channel_network') }}{% endblock %}
 {% block content %}
-<h1>Channel Network</h1>
+<h1>{{ t('channel_network') }}</h1>
 
 <div class="grid grid-3">
   <div class="card stat">
     <div class="stat-value blue">{{ sources|length }}</div>
-    <div class="stat-label">Sources ({{ sources|selectattr('is_active')|list|length }} active)</div>
+    <div class="stat-label">{{ t('sources') }} ({{ sources|selectattr('is_active')|list|length }} {{ t('active') }})</div>
   </div>
   <div class="card stat">
     <div class="stat-value blue">{{ destinations|length }}</div>
-    <div class="stat-label">Destinations ({{ destinations|selectattr('is_active')|list|length }} active)</div>
+    <div class="stat-label">{{ t('destinations') }} ({{ destinations|selectattr('is_active')|list|length }} {{ t('active') }})</div>
   </div>
   <div class="card stat">
     <div class="stat-value">{{ routes|length }}</div>
-    <div class="stat-label">Routes</div>
+    <div class="stat-label">{{ t('routing') }}</div>
   </div>
 </div>
 
 {% if suggestions %}
 <div class="card">
-  <h2 style="margin-top:0">Suggestions</h2>
+  <h2 style="margin-top:0">{{ t('suggestions') }}</h2>
   <ul>
     {% for s in suggestions %}
     <li class="muted">{{ s }}</li>
@@ -30,15 +30,15 @@
 {% endif %}
 
 <div class="card">
-  <h2 style="margin-top:0">Sources</h2>
+  <h2 style="margin-top:0">{{ t('sources') }}</h2>
   <div class="table-wrap">
     <table>
-      <tr><th>Source</th><th>Priority</th><th>Status</th><th>Connected to</th></tr>
+      <tr><th>{{ t('source') }}</th><th>{{ t('priority') }}</th><th>{{ t('status') }}</th><th>{{ t('connected_to') }}</th></tr>
       {% for s in sources %}
       <tr>
         <td><b>{{ s.title or s.username }}</b><br><span class="muted mono">{{ s.username }}</span></td>
         <td>{{ s.priority }}</td>
-        <td><span class="badge {{ 'green' if s.is_active else 'gray' }}">{{ 'active' if s.is_active else 'paused' }}</span></td>
+        <td><span class="badge {{ 'green' if s.is_active else 'gray' }}">{{ t('active') if s.is_active else t('paused') }}</span></td>
         <td>
           {% for r in routes if r.source_id == s.id %}
           <span class="badge blue">{{ r.destination.name or r.destination.chat_id }}</span>
@@ -51,19 +51,19 @@
 </div>
 
 <div class="card">
-  <h2 style="margin-top:0">Routes</h2>
+  <h2 style="margin-top:0">{{ t('routing') }}</h2>
   <div class="table-wrap">
     <table>
-      <tr><th>Source</th><th>Destination</th><th>Priority</th><th>Status</th></tr>
+      <tr><th>{{ t('source') }}</th><th>{{ t('destination') }}</th><th>{{ t('priority') }}</th><th>{{ t('status') }}</th></tr>
       {% for r in routes %}
       <tr>
         <td>{{ r.source.title or r.source.username }}</td>
         <td>{{ r.destination.name or r.destination.chat_id }}</td>
         <td>{{ r.priority }}</td>
-        <td><span class="badge {{ 'green' if r.is_active else 'gray' }}">{{ 'active' if r.is_active else 'paused' }}</span></td>
+        <td><span class="badge {{ 'green' if r.is_active else 'gray' }}">{{ t('active') if r.is_active else t('paused') }}</span></td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="muted">No routes configured.</td></tr>
+      <tr><td colspan="4" class="muted">{{ t('no_routes_configured') }}</td></tr>
       {% endfor %}
     </table>
   </div>

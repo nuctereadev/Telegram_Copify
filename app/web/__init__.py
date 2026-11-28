@@ -120,6 +120,17 @@ def create_app() -> Flask:
         )
         return response
 
+    @app.template_filter("status_label")
+    def _status_label(value):
+        """Translate technical status tokens while leaving unknown values intact."""
+        from app.i18n import t as _translate
+
+        token = str(value or "").strip()
+        if not token:
+            return ""
+        translated = _translate("status_" + token, getattr(g, "lang", "fa"))
+        return token if translated == "status_" + token else translated
+
     @app.template_filter("from_json")
     def _from_json(value):
         import json as _json

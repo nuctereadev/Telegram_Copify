@@ -7,13 +7,13 @@
 <div class="card">
   <div class="table-wrap">
     <table>
-      <tr><th>Message</th><th>Source</th><th>Score</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
+      <tr><th>{{ t('message') }}</th><th>{{ t('source') }}</th><th>{{ t('score') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
       {% for r in reviews %}
       <tr>
         <td>{{ (r.message.text or '')[:100] }}</td>
         <td>{{ r.message.source_id }}</td>
         <td>{{ r.score }}</td>
-        <td><span class="badge amber">{{ r.decision }}</span></td>
+        <td><span class="badge amber">{{ r.decision | status_label }}</span></td>
         <td>
           <form class="inline-form" method="post" action="{{ url_for('main.review_approve', review_id=r.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import logging
 
-from flask import Blueprint, flash, redirect, render_template, url_for
+from flask import Blueprint, redirect, render_template, url_for
+from app.web.flash_i18n import flash  # localized replacement for flask.flash
 from flask_login import login_required
 
 from app.events import emit

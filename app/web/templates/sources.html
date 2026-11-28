@@ -4,7 +4,7 @@
 <h1>{{ t('source_channels') }}</h1>
 
 {% if telegram_connected != 'connected' %}
-<div class="flash flash-error">{{ t('telegram_mtproto') }} not connected. Connect in
+<div class="flash flash-error">{{ t('telegram_mtproto') }} {{ t('telegram_not_connected') }}
 <a href="{{ url_for('telegram.telegram_status') }}">{{ t('telegram') }}</a>.</div>
 {% endif %}
 

@@ -3,23 +3,179 @@
 {% block content %}
 <h1>{{ t('ads') }}</h1>
 
+{% macro choice_select(field, choices) %}
+<select name="{{ field.name }}" id="{{ field.id }}">
+  {% for value, label in choices %}
+  <option value="{{ value }}" {{ 'selected' if field.data == value else '' }}>{{ label }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{% set list_choices = [('whitelist', t('whitelist')), ('blacklist', t('blacklist'))] %}
+{% set kind_choices = [
+  ('keyword', t('kind_keyword')),
+  ('label', t('kind_label')),
+  ('cta', t('kind_cta')),
+  ('excluded', t('kind_excluded'))
+] %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 style="margin-top:0">{{ t('thresholds') }}</h2>
+    <form method="post" action="{{ url_for('config.ads_thresholds') }}">
+      {{ thresholds_form.hidden_tag() }}
+      <div class="form-row">
+        <div>
+          <label for="{{ thresholds_form.review.id }}">{{ t('review_threshold') }}</label>
+          {{ thresholds_form.review() }}
+        </div>
+        <div>
+          <label for="{{ thresholds_form.reject.id }}">{{ t('reject_threshold') }}</label>
+          {{ thresholds_form.reject() }}
+        </div>
+      </div>
+      <div style="margin-top:14px"><button class="btn primary">{{ t('save_thresholds') }}</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">{{ t('add_keyword') }}</h2>
+    <form method="post" action="{{ url_for('config.ads_keyword_add') }}">
+      {{ keyword_form.hidden_tag() }}
+      <div class="form-row">
+        <div>
+          <label for="{{ keyword_form.keyword.id }}">{{ t('keyword') }}</label>
+          {{ keyword_form.keyword() }}
+        </div>
+        <div>
+          <label for="{{ keyword_form.weight.id }}">{{ t('keyword_weight') }}</label>
+          {{ keyword_form.weight() }}
+        </div>
+      </div>
+      <div>
+        <label for="{{ keyword_form.kind.id }}">{{ t('keyword_kind') }}</label>
+        {{ choice_select(keyword_form.kind, kind_choices) }}
+      </div>
+      <div style="margin-top:14px"><button class="btn primary">{{ t('add_keyword') }}</button></div>
+    </form>
+  </div>
+</div>
+
 <div class="card">
-  <h2 style="margin-top:0">{{ t('thresholds') }}</h2>
-  <form method="post" action="{{ url_for('config.ads_thresholds') }}">
-    {{ form.hidden_tag() }}
-    <div class="form-row-3">
-      <div>
-        <label>{{ t('review_threshold') }}</label>
-        {{ form.review_threshold() }}
+  <h2 style="margin-top:0">{{ t('keywords') }}</h2>
+  <div class="table-wrap">
+    <table>
+      <tr>
+        <th>{{ t('keyword') }}</th><th>{{ t('keyword_kind') }}</th>
+        <th>{{ t('keyword_weight') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th>
+      </tr>
+      {% for k in keywords %}
+      <tr>
+        <td class="mono">{{ k.keyword }}</td>
+        <td>{{ t('kind_' ~ k.kind) }}</td>
+        <td class="num">{{ k.weight }}</td>
+        <td><span class="badge {{ 'green' if k.is_active else 'gray' }}">{{ t('active') if k.is_active else t('paused') }}</span></td>
+        <td>
+          <form class="inline-form" method="post" action="{{ url_for('config.ads_keyword_toggle', keyword_id=k.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small {{ 'warn' if k.is_active else 'success' }}">{{ t('disable') if k.is_active else t('enable') }}</button>
+          </form>
+          <form class="inline-form" method="post" action="{{ url_for('config.ads_keyword_delete', keyword_id=k.id) }}" data-confirm="{{ t('delete_rule_confirm') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small danger">{{ t('delete') }}</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="muted">{{ t('no_keywords') }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 style="margin-top:0">{{ t('add_domain') }}</h2>
+    <form method="post" action="{{ url_for('config.ads_domain_add') }}">
+      {{ domain_form.hidden_tag() }}
+      <div class="form-row">
+        <div>
+          <label for="{{ domain_form.domain.id }}">{{ t('domain') }}</label>
+          {{ domain_form.domain() }}
+        </div>
+        <div>
+          <label for="{{ domain_form.list_type.id }}">{{ t('list_type') }}</label>
+          {{ choice_select(domain_form.list_type, list_choices) }}
+        </div>
       </div>
-      <div>
-        <label>{{ t('reject_threshold') }}</label>
-        {{ form.reject_threshold() }}
-      </div>
-      <div style="display:flex; align-items:end">
-        <button class="btn primary">{{ t('save_thresholds') }}</button>
-      </div>
+      <div style="margin-top:14px"><button class="btn primary">{{ t('add_domain') }}</button></div>
+    </form>
+    <div class="table-wrap" style="margin-top:16px">
+      <table>
+        <tr><th>{{ t('domain') }}</th><th>{{ t('list_type') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
+        {% for entry in domains_whitelist + domains_blacklist %}
+        <tr>
+          <td class="mono">{{ entry.domain }}</td>
+          <td>{{ t('whitelist') if entry.list_type == 'whitelist' else t('blacklist') }}</td>
+          <td><span class="badge {{ 'green' if entry.is_active else 'gray' }}">{{ t('active') if entry.is_active else t('paused') }}</span></td>
+          <td>
+            <form class="inline-form" method="post" action="{{ url_for('config.ads_domain_toggle', entry_id=entry.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small {{ 'warn' if entry.is_active else 'success' }}">{{ t('disable') if entry.is_active else t('enable') }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('config.ads_domain_delete', entry_id=entry.id) }}" data-confirm="{{ t('delete_rule_confirm') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small danger">{{ t('delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="muted">{{ t('no_domains') }}</td></tr>
+        {% endfor %}
+      </table>
     </div>
-  </form>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">{{ t('add_username') }}</h2>
+    <form method="post" action="{{ url_for('config.ads_username_add') }}">
+      {{ username_form.hidden_tag() }}
+      <div class="form-row">
+        <div>
+          <label for="{{ username_form.username.id }}">{{ t('username') }}</label>
+          {{ username_form.username() }}
+        </div>
+        <div>
+          <label for="{{ username_form.list_type.id }}">{{ t('list_type') }}</label>
+          {{ choice_select(username_form.list_type, list_choices) }}
+        </div>
+      </div>
+      <div style="margin-top:14px"><button class="btn primary">{{ t('add_username') }}</button></div>
+    </form>
+    <div class="table-wrap" style="margin-top:16px">
+      <table>
+        <tr><th>{{ t('username') }}</th><th>{{ t('list_type') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
+        {% for entry in usernames_whitelist + usernames_blacklist %}
+        <tr>
+          <td class="mono">{{ entry.username }}</td>
+          <td>{{ t('whitelist') if entry.list_type == 'whitelist' else t('blacklist') }}</td>
+          <td><span class="badge {{ 'green' if entry.is_active else 'gray' }}">{{ t('active') if entry.is_active else t('paused') }}</span></td>
+          <td>
+            <form class="inline-form" method="post" action="{{ url_for('config.ads_username_toggle', entry_id=entry.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small {{ 'warn' if entry.is_active else 'success' }}">{{ t('disable') if entry.is_active else t('enable') }}</button>
+            </form>
+            <form class="inline-form" method="post" action="{{ url_for('config.ads_username_delete', entry_id=entry.id) }}" data-confirm="{{ t('delete_rule_confirm') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="btn small danger">{{ t('delete') }}</button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="muted">{{ t('no_usernames') }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
 </div>
 {% endblock %}

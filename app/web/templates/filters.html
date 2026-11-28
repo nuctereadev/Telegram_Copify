@@ -3,22 +3,55 @@
 {% block content %}
 <h1>{{ t('filters') }}</h1>
 
+{% macro choice_select(field, choices) %}
+<select name="{{ field.name }}" id="{{ field.id }}">
+  {% for value, label in choices %}
+  <option value="{{ value }}" {{ 'selected' if field.data == value else '' }}>{{ label }}</option>
+  {% endfor %}
+</select>
+{% endmacro %}
+
+{% set scope_choices = [
+  ('global', t('scope_global')),
+  ('source', t('scope_source')),
+  ('destination', t('scope_destination')),
+  ('route', t('scope_route'))
+] %}
+{% set rule_choices = [
+  ('keyword_blacklist', t('rule_keyword_blacklist')),
+  ('keyword_whitelist', t('rule_keyword_whitelist')),
+  ('min_text_length', t('rule_min_text_length')),
+  ('max_text_length', t('rule_max_text_length')),
+  ('require_media', t('rule_require_media')),
+  ('text_only', t('rule_text_only')),
+  ('media_type', t('rule_media_type')),
+  ('url_contains', t('rule_url_contains')),
+  ('username_contains', t('rule_username_contains')),
+  ('reject_empty_text', t('rule_reject_empty_text'))
+] %}
+
 <div class="card">
   <h2 style="margin-top:0">{{ t('add_filter') }}</h2>
-  <form method="post" action="{{ url_for('config.filter_add') }}">
+  <form method="post" action="{{ url_for('config.filters_add') }}">
     {{ form.hidden_tag() }}
     <div class="form-row-3">
       <div>
-        <label>{{ t('filter_type') }}</label>
-        {{ form.filter_type() }}
+        <label for="{{ form.rule_type.id }}">{{ t('filter_type') }}</label>
+        {{ choice_select(form.rule_type, rule_choices) }}
       </div>
       <div>
-        <label>{{ t('pattern') }}</label>
-        {{ form.pattern() }}
+        <label for="{{ form.value.id }}">{{ t('value') }}</label>
+        {{ form.value() }}
       </div>
       <div>
-        <label>{{ t('scope') if 'scope' in (t.__globals__ if hasattr(t,'__globals__') else {}) else 'Scope' }}</label>
-        {{ form.scope() if form.scope is defined else '' }}
+        <label for="{{ form.scope.id }}">{{ t('scope') }}</label>
+        {{ choice_select(form.scope, scope_choices) }}
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label for="{{ form.scope_id.id }}">{{ t('scope_id') }}</label>
+        {{ form.scope_id() }}
       </div>
     </div>
     <div style="margin-top:14px"><button class="btn primary">{{ t('add_filter') }}</button></div>
@@ -28,21 +61,29 @@
 <div class="card">
   <div class="table-wrap">
     <table>
-      <tr><th>{{ t('filter_type') }}</th><th>{{ t('pattern') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
-      {% for f in filters %}
       <tr>
-        <td>{{ f.filter_type }}</td>
-        <td class="mono">{{ f.pattern }}</td>
+        <th>{{ t('filter_type') }}</th><th>{{ t('value') }}</th>
+        <th>{{ t('scope') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th>
+      </tr>
+      {% for f in rules %}
+      <tr>
+        <td>{{ t('rule_' ~ f.rule_type) }}</td>
+        <td class="mono">{{ f.value_json }}</td>
+        <td>{{ t('scope_' ~ f.scope) }}{% if f.scope_id %} #{{ f.scope_id }}{% endif %}</td>
         <td><span class="badge {{ 'green' if f.is_active else 'gray' }}">{{ t('active') if f.is_active else t('paused') }}</span></td>
         <td>
-          <form class="inline-form" method="post" action="{{ url_for('config.filter_delete', filter_id=f.id) }}">
+          <form class="inline-form" method="post" action="{{ url_for('config.filters_toggle', rule_id=f.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small {{ 'warn' if f.is_active else 'success' }}">{{ t('disable') if f.is_active else t('enable') }}</button>
+          </form>
+          <form class="inline-form" method="post" action="{{ url_for('config.filters_delete', rule_id=f.id) }}" data-confirm="{{ t('delete_rule_confirm') }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn small danger">{{ t('delete') }}</button>
           </form>
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="muted">{{ t('no_filters') }}</td></tr>
+      <tr><td colspan="5" class="muted">{{ t('no_filters') }}</td></tr>
       {% endfor %}
     </table>
   </div>

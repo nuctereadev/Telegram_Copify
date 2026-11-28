@@ -3,11 +3,11 @@
 {% block content %}
 <h1>{{ t('setup') }}</h1>
 <div class="card">
-  <p>Create the first admin account to get started.</p>
+  <p>{{ t('setup_subtitle') }}</p>
   <form method="post" action="{{ url_for('auth.setup') }}">
     {{ form.hidden_tag() }}
     <div class="form-row">
-      <label>Username</label>
+      <label>{{ t('username') }}</label>
       {{ form.username() }}
     </div>
     <div class="form-row">

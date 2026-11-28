@@ -4,7 +4,7 @@
 <h1>{{ t('settings') }}</h1>
 
 <div class="card">
-  <p class="muted">Database: {{ app_config.database_url }}</p>
+  <p class="muted">{{ t('database') }}: <span class="mono">{{ app_config.database_url }}</span></p>
   <p class="muted">{{ t('developed_by') }} <a href="{{ developer_github }}" target="_blank" rel="noopener noreferrer">{{ developer_name }}</a></p>
 </div>
 
@@ -20,11 +20,11 @@
       {{ form.publisher_strategy() }}
     </div>
     <div class="form-row">
-      <label>{{ t('global_rate_limit') }} (max)</label>
+      <label>{{ t('global_rate_limit') }} ({{ t('maximum') }})</label>
       {{ form.global_rate_max() }}
     </div>
     <div class="form-row">
-      <label>{{ t('global_rate_limit') }} (window s)</label>
+      <label>{{ t('global_rate_limit') }} ({{ t('window_seconds') }})</label>
       {{ form.global_rate_window() }}
     </div>
     <div class="form-row">

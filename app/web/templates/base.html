@@ -6,15 +6,37 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}{{ t('dashboard') }}{% endblock %} - Copify</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23248bf2'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
+  {# Apply the saved theme before the stylesheet paints, so there is no flash of the wrong theme. #}
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('copify-theme');
+        document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
+      } catch (e) { /* storage unavailable: keep the default light theme */ }
+    })();
+  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
-  <script>
-    (function(){var t=localStorage.getItem('copify-theme');if(t)document.documentElement.setAttribute('data-theme',t);})();
-  </script>
-  <script>
-    (function(){var t=localStorage.getItem('copify-theme');if(t)document.documentElement.setAttribute('data-theme',t);})();
-  </script>
 </head>
 <body>
+
+{% macro language_switcher() %}
+<div class="lang-switch" role="group" aria-label="{{ t('language') }}">
+  <a href="{{ url_for('main.set_language', lang='fa') }}" class="seg-btn {{ 'active' if lang == 'fa' else '' }}" lang="fa" hreflang="fa" aria-label="فارسی" {{ 'aria-current=true' if lang == 'fa' else '' }}>FA</a>
+  <a href="{{ url_for('main.set_language', lang='en') }}" class="seg-btn {{ 'active' if lang == 'en' else '' }}" lang="en" hreflang="en" aria-label="English" {{ 'aria-current=true' if lang == 'en' else '' }}>EN</a>
+</div>
+{% endmacro %}
+
+{% macro theme_switcher() %}
+<div class="theme-switch" role="group" aria-label="{{ t('theme') }}">
+  <button type="button" class="seg-btn theme-btn" data-theme-set="light" aria-pressed="false" title="{{ t('theme_light') }}" aria-label="{{ t('theme_light') }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+  </button>
+  <button type="button" class="seg-btn theme-btn" data-theme-set="dark" aria-pressed="false" title="{{ t('theme_dark') }}" aria-label="{{ t('theme_dark') }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+  </button>
+</div>
+{% endmacro %}
+
 {% if current_user.is_authenticated %}
 <aside class="sidebar" id="sidebar">
   <div class="brand">
@@ -26,9 +48,9 @@
     <a href="{{ url_for('main.sources') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('main.source') }}"><span class="ico">S</span> {{ t('sources') }}</a>
     <a href="{{ url_for('main.destinations') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('main.destination') }}"><span class="ico">T</span> {{ t('destinations') }}</a>
     <a href="{{ url_for('main.routing') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('main.routing') }}"><span class="ico">R</span> {{ t('routing') }}</a>
-    <a href="{{ url_for('main.channel_network') }}" class="{{ 'active' if request.endpoint == 'main.channel_network' }}"><span class="ico">N</span> Channel Network</a>
+    <a href="{{ url_for('main.channel_network') }}" class="{{ 'active' if request.endpoint == 'main.channel_network' }}"><span class="ico">N</span> {{ t('channel_network') }}</a>
     <a href="{{ url_for('main.queue') }}" class="{{ 'active' if request.endpoint == 'main.queue' }}"><span class="ico">Q</span> {{ t('queue') }}</a>
-    <a href="{{ url_for('main.review') }}" class="{{ 'active' if request.endpoint == 'main.review' }}" id="nav-review"><span class="ico">V</span> {{ t('review') }}</a>
+    <a href="{{ url_for('main.review') }}" class="{{ 'active' if request.endpoint == 'main.review' }}" id="nav-review"><span class="ico">V</span> <span class="nav-label">{{ t('review') }}</span><span class="nav-count" id="nav-review-count"></span></a>
     <a href="{{ url_for('config.ads') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.ads') }}"><span class="ico">A</span> {{ t('ads') }}</a>
     <a href="{{ url_for('config.filters') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.filters') }}"><span class="ico">F</span> {{ t('filters') }}</a>
     <a href="{{ url_for('config.replacement') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.replacement') }}"><span class="ico">E</span> {{ t('replacement') }}</a>
@@ -37,14 +59,11 @@
     <a href="{{ url_for('config.logs') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('config.logs') }}"><span class="ico">L</span> {{ t('logs') }}</a>
   </nav>
   <div class="sidebar-footer">
-    <span class="live-dot" id="live-dot" title="Live updates"></span>
-    <div class="lang-switch">
-      <a href="{{ url_for('main.set_language', lang='fa') }}" class="lang-btn {{ 'active' if lang == 'fa' }}">FA</a>
-      <a href="{{ url_for('main.set_language', lang='en') }}" class="lang-btn {{ 'active' if lang == 'en' }}">EN</a>
+    <span class="live-dot" id="live-dot" title="{{ t('live_updates') }}"></span>
+    <div class="control-group">
+      {{ language_switcher() }}
+      {{ theme_switcher() }}
     </div>
-    <button class="theme-toggle" id="theme-toggle" type="button" title="Toggle theme">
-      <span class="theme-icon" id="theme-icon">D</span>
-    </button>
     <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="logout-link">{{ t('logout') }} ({{ current_user.username }})</button>
@@ -53,17 +72,23 @@
 </aside>
 
 <div class="topbar">
-  <button class="menu-toggle" id="menu-toggle" type="button">M</button>
+  <button class="menu-toggle" id="menu-toggle" type="button" aria-label="{{ t('dashboard') }}">M</button>
   <div class="topbar-status">
-    <span class="status-chip" id="chip-publishing">publishing</span>
-    <span class="status-chip" id="chip-telegram">telegram</span>
-    <span class="status-chip" id="chip-queue">queue</span>
-    <span class="status-chip" id="chip-review">review</span>
+    <span class="status-chip" id="chip-publishing" data-on="{{ t('publishing_on') }}" data-off="{{ t('publishing_paused') }}">{{ t('publishing_paused') }}</span>
+    <span class="status-chip" id="chip-telegram" data-on="{{ t('telegram_connected') }}" data-off="{{ t('telegram_disconnected') }}">{{ t('telegram_disconnected') }}</span>
+    <span class="status-chip" id="chip-queue" data-template="{{ t('queue_summary') }}"></span>
+    <span class="status-chip" id="chip-review" data-template="{{ t('review_summary') }}"></span>
   </div>
 </div>
 {% endif %}
 
 <main class="content {% if not current_user.is_authenticated %}auth-only{% endif %}">
+  {% if not current_user.is_authenticated %}
+  <div class="auth-tools">
+    {{ language_switcher() }}
+    {{ theme_switcher() }}
+  </div>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="flashes">
@@ -79,10 +104,15 @@
 <footer class="app-footer">
   <span>{{ t('developed_by') }} <a href="{{ developer_github }}" target="_blank" rel="noopener noreferrer">{{ developer_name }}</a></span>
 </footer>
-<div class="toasts" id="toasts"></div>
+
+<div class="toasts" id="toasts"
+     data-published="{{ t('toast_published') }}"
+     data-failed="{{ t('toast_failed') }}"
+     data-queued="{{ t('toast_queued') }}"
+     data-review="{{ t('toast_review') }}"
+     data-collected="{{ t('toast_collected') }}"></div>
 
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import logging
 
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, g, redirect, render_template, request, url_for
+from app.web.flash_i18n import flash  # localized replacement for flask.flash
 from flask_login import current_user, login_required
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload

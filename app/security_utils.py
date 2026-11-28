@@ -88,8 +88,18 @@ def redact_mapping(values: Mapping[str, Any] | None) -> dict[str, str]:
 
 def public_error(operation: str) -> tuple[str, str]:
     """Return a generic user-facing message and a short correlation id."""
+    from app.i18n import t
+
     reference = secrets.token_hex(4)
-    return f"{operation} failed. Reference: {reference}", reference
+    try:
+        from flask import g
+
+        lang = getattr(g, "lang", "fa")
+    except RuntimeError:  # outside a request context (e.g. worker logs/tests)
+        lang = "en"
+    label = t(operation, lang)
+    template = t("public_error_template", lang)
+    return template.format(operation=label, reference=reference), reference
 
 
 def log_sensitive_error(

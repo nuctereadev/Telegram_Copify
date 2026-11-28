@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Simulation{% endblock %}
+{% block title %}{{ t('simulation') }}{% endblock %}
 {% block content %}
-<h1>Simulation (no publish)</h1>
-<div class="card"><h3>Original</h3><pre>{{ message.text or '' }}</pre></div>
-{% if processed %}<div class="card"><h3>Processed</h3><pre>{{ processed.text }}</pre></div>{% endif %}
-<div class="card"><h3>Meta</h3><p>Destination: {{ destination.name if destination else '-' }}</p></div>
+<h1>{{ t('simulation_no_publish') }}</h1>
+<div class="card"><h3>{{ t('original') }}</h3><pre>{{ message.text or '' }}</pre></div>
+{% if processed %}<div class="card"><h3>{{ t('processed') }}</h3><pre>{{ processed.text }}</pre></div>{% endif %}
+<div class="card"><h3>{{ t('meta') }}</h3><p>{{ t('destination_label') }} {{ destination.name if destination else '-' }}</p></div>
 {% if sim %}
-<div class="card"><h3>Ad Detection</h3><p>Score: {{ sim.ad_score }} | Decision: {{ sim.ad_decision }}</p>
+<div class="card"><h3>{{ t('ads') }}</h3><p>{{ t('score') }}: {{ sim.ad_score }} | {{ t('decision') }}: {{ sim.ad_decision | status_label }}</p>
 <ul>{% for r in sim.ad_reasons %}<li>{{ r }}</li>{% endfor %}</ul></div>
-<div class="card"><h3>Route Decisions</h3><ul>{% for rd in sim.route_decisions %}<li>Route {{ rd.route_id }}: {{ rd.decision }}</li>{% endfor %}</ul></div>
+<div class="card"><h3>{{ t('route_decisions') }}</h3><ul>{% for rd in sim.route_decisions %}<li>{{ t('route_label') }} {{ rd.route_id }}: {{ rd.decision | status_label }}</li>{% endfor %}</ul></div>
 {% endif %}
 {% endblock %}

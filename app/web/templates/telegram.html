@@ -4,9 +4,9 @@
 <h1>{{ t('telegram') }}</h1>
 
 <div class="card">
-  <p class="muted">Status: <span class="badge {{ 'green' if connection == 'connected' else 'red' }}">{{ connection }}</span></p>
+  <p class="muted">{{ t('status_label') }} <span class="badge {{ 'green' if connection == 'connected' else 'red' }}">{{ connection | status_label }}</span></p>
   {% if configured %}
-  <p class="muted">Authorized: {{ 'yes' if authorized else 'no' }}</p>
+  <p class="muted">{{ t('authorized') }}: {{ t('yes') if authorized else t('no') }}</p>
   {% if me %}<p class="muted">{{ me.first_name }} (@{{ me.username }})</p>{% endif %}
   {% endif %}
 </div>
@@ -28,11 +28,11 @@
   <form method="post" action="{{ url_for('telegram.telegram_verify') }}">
     {{ code_form.hidden_tag() }}
     <div class="form-row">
-      <label>Code</label>
+      <label>{{ t('code') }}</label>
       {{ code_form.code() }}
     </div>
     <div class="form-row">
-      <label>2FA Password (if needed)</label>
+      <label>{{ t('twofa_password') }}</label>
       {{ code_form.password() }}
     </div>
     <div style="margin-top:14px"><button class="btn primary">{{ t('verify_code') }}</button></div>
@@ -43,7 +43,7 @@
 <div class="card">
   <form method="post" action="{{ url_for('telegram.telegram_logout') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button class="btn danger">Logout</button>
+    <button class="btn danger">{{ t('logout') }}</button>
   </form>
 </div>
 {% endif %}

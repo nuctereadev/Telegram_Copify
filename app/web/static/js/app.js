@@ -1,45 +1,82 @@
-/* Copify - live updates + UI helpers */
+/* Copify - live updates and UI helpers.
+   All visible strings come from translated data attributes rendered by Jinja. */
 (function () {
   "use strict";
 
+  var root = document.documentElement;
+
+  /* --------------------------------------------------------------- theming */
+  function applyTheme(theme, persist) {
+    var value = theme === "dark" ? "dark" : "light";
+    root.setAttribute("data-theme", value);
+
+    var buttons = document.querySelectorAll("[data-theme-set]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].setAttribute("aria-pressed", buttons[i].getAttribute("data-theme-set") === value ? "true" : "false");
+    }
+    if (persist) {
+      try { localStorage.setItem("copify-theme", value); } catch (e) { /* storage unavailable */ }
+    }
+  }
+
+  function currentTheme() {
+    return root.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function initTheme() {
+    var stored = null;
+    try { stored = localStorage.getItem("copify-theme"); } catch (e) { /* ignore */ }
+    if (stored === "dark" || stored === "light") applyTheme(stored, false);
+    else applyTheme(currentTheme(), false);
+
+    var buttons = document.querySelectorAll("[data-theme-set]");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener("click", function () {
+        applyTheme(this.getAttribute("data-theme-set"), true);
+      });
+    }
+  }
+  initTheme();
+
+  /* ------------------------------------------------------------------ toast */
   function toast(message, kind) {
     var box = document.getElementById("toasts");
-    if (!box) return;
+    if (!box || !message) return;
     var el = document.createElement("div");
-    el.className = "toast " + (kind || "");
+    el.className = "toast" + (kind ? " " + kind : "");
     el.textContent = message;
     box.appendChild(el);
     setTimeout(function () { el.remove(); }, 5000);
   }
 
-  // Theme management
-  function updateThemeIcon() {
-    var c = document.documentElement.getAttribute('data-theme') || 'light';
-    var i = document.getElementById('theme-icon');
-    if (i) i.textContent = c === 'dark' ? 'L' : 'D';
+  function toastKey(key, kind, values) {
+    var box = document.getElementById("toasts");
+    if (!box) return;
+    var text = box.getAttribute("data-" + key) || "";
+    if (values) {
+      Object.keys(values).forEach(function (name) {
+        text = text.split("{" + name + "}").join(values[name]);
+      });
+    }
+    toast(text, kind);
   }
-  function toggleTheme() {
-    var h = document.documentElement;
-    var c = h.getAttribute('data-theme') || 'light';
-    var n = c === 'dark' ? 'light' : 'dark';
-    h.setAttribute('data-theme', n);
-    localStorage.setItem('copify-theme', n);
-    updateThemeIcon();
+
+  /* ------------------------------------------------- password visibility */
+  function initPasswordToggles() {
+    var toggles = document.querySelectorAll("[data-password-toggle]");
+    for (var i = 0; i < toggles.length; i++) {
+      toggles[i].addEventListener("click", function () {
+        var target = document.getElementById(this.getAttribute("data-password-toggle"));
+        if (!target) return;
+        var revealing = target.type === "password";
+        target.type = revealing ? "text" : "password";
+        this.textContent = this.getAttribute(revealing ? "data-hide" : "data-show") || "";
+        this.setAttribute("aria-label", this.textContent);
+      });
+    }
   }
-  // Apply saved theme immediately (before DOM ready)
-  (function () {
-    var t = localStorage.getItem('copify-theme');
-    if (t) document.documentElement.setAttribute('data-theme', t);
-  })();
 
-  // Bind theme toggle button
-  document.addEventListener('DOMContentLoaded', function () {
-    var btn = document.getElementById('theme-toggle');
-    if (btn) btn.addEventListener('click', toggleTheme);
-    updateThemeIcon();
-  });
-
-  // Confirmation dialogs for destructive actions
+  /* --------------------------------------------------------- confirmations */
   document.addEventListener("submit", function (event) {
     var form = event.target;
     var confirmMessage = form.getAttribute("data-confirm");
@@ -48,38 +85,68 @@
     }
   });
 
+  /* ------------------------------------------------------------ navigation */
   var menuToggle = document.getElementById("menu-toggle");
   if (menuToggle) {
     menuToggle.addEventListener("click", function () {
-      document.getElementById("sidebar").classList.toggle("open");
+      var sidebar = document.getElementById("sidebar");
+      if (sidebar) sidebar.classList.toggle("open");
     });
   }
 
-  // Auto-dismiss flash messages
-  document.querySelectorAll(".flash").forEach(function (el) {
-    setTimeout(function () { el.style.opacity = "0"; el.style.transition = "opacity .5s"; }, 6000);
-  });
+  var flashes = document.querySelectorAll(".flash");
+  for (var f = 0; f < flashes.length; f++) {
+    (function (el) {
+      setTimeout(function () {
+        el.style.opacity = "0";
+        el.style.transition = "opacity .5s";
+      }, 6000);
+    })(flashes[f]);
+  }
 
+  /* ------------------------------------------------------ live status chips */
   function setChip(id, text, state) {
     var chip = document.getElementById(id);
     if (!chip) return;
-    chip.textContent = text;
+    chip.textContent = text || "";
     chip.className = "status-chip" + (state ? " " + state : "");
   }
 
+  function formatTemplate(id, values) {
+    var chip = document.getElementById(id);
+    if (!chip) return "";
+    var text = chip.getAttribute("data-template") || "";
+    Object.keys(values).forEach(function (name) {
+      text = text.split("{" + name + "}").join(values[name]);
+    });
+    return text;
+  }
+
   function applyStatus(data) {
-    setChip("chip-publishing", data.publishing_enabled ? "publishing: on" : "publishing: paused",
-      data.publishing_enabled ? "ok" : "bad");
-    setChip("chip-telegram", "telegram: " + data.telegram, data.telegram === "connected" ? "ok" : "bad");
-    var pending = (data.queue.pending || 0) + (data.queue.processing || 0);
-    setChip("chip-queue", "queue: " + pending + " / dead: " + (data.queue.dead || 0),
-      (data.queue.dead || 0) > 0 ? "bad" : "ok");
-    setChip("chip-review", "review: " + data.review_count, data.review_count > 0 ? "bad" : "");
-    var navReview = document.getElementById("nav-review");
-    if (navReview && data.review_count > 0) {
-      navReview.setAttribute("data-count", " (" + data.review_count + ")");
-      navReview.lastChild.textContent = "Review Center (" + data.review_count + ")";
+    var publishing = document.getElementById("chip-publishing");
+    var telegram = document.getElementById("chip-telegram");
+
+    if (publishing) {
+      setChip("chip-publishing",
+        publishing.getAttribute(data.publishing_enabled ? "data-on" : "data-off"),
+        data.publishing_enabled ? "ok" : "bad");
     }
+    if (telegram) {
+      setChip("chip-telegram",
+        telegram.getAttribute(data.telegram === "connected" ? "data-on" : "data-off"),
+        data.telegram === "connected" ? "ok" : "bad");
+    }
+
+    var queue = data.queue || {};
+    var pending = (queue.pending || 0) + (queue.processing || 0);
+    setChip("chip-queue", formatTemplate("chip-queue", { pending: pending, dead: queue.dead || 0 }),
+      (queue.dead || 0) > 0 ? "bad" : "ok");
+
+    setChip("chip-review", formatTemplate("chip-review", { count: data.review_count || 0 }),
+      data.review_count > 0 ? "bad" : "ok");
+
+    var count = document.getElementById("nav-review-count");
+    if (count) count.textContent = data.review_count > 0 ? String(data.review_count) : "";
   }
 
   function fetchStatus() {
@@ -103,14 +170,14 @@
       var data;
       try { data = JSON.parse(event.data); } catch (e) { return; }
       if (data.type === "job_updated") {
-        if (data.payload.status === "published") toast("Post published to a destination", "success");
-        else if (data.payload.status === "failed") toast("A publishing job failed", "error");
+        if (data.payload.status === "published") toastKey("published", "success");
+        else if (data.payload.status === "failed") toastKey("failed", "error");
       } else if (data.type === "message_queued") {
-        toast("New post collected and queued", "success");
+        toastKey("queued", "success");
       } else if (data.type === "review_created") {
-        toast("A post needs manual review", "");
+        toastKey("review", "");
       } else if (data.type === "source_updated") {
-        if (data.payload.collected) toast("Collected " + data.payload.collected + " new post(s)", "success");
+        if (data.payload.collected) toastKey("collected", "success", { count: data.payload.collected });
       }
       fetchStatus();
     };
@@ -121,7 +188,10 @@
   }
 
   document.addEventListener("DOMContentLoaded", function () {
-    fetchStatus();
-    connectSSE();
+    initPasswordToggles();
+    if (document.getElementById("chip-publishing")) {
+      fetchStatus();
+      connectSSE();
+    }
   });
 })();
