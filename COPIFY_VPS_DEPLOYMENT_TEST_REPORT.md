@@ -152,3 +152,58 @@ Publishing was then paused and in-flight jobs were cancelled. Final state is `pu
 5. The **حساب تلگرام / Telegram** page will show a safe connection error until the session is re-authorized; this is expected and no longer breaks the page.
 
 **Secrets:** passwords, API hashes, session contents, and token values are intentionally omitted/redacted throughout this report.
+
+---
+
+## 9. Addendum — Review Center fix (reported after deployment)
+
+**Issue reported:** the "مرکز بازبینی / Review Center" button/page appeared to work but did not display the pending review data.
+
+**Root cause:** `app/web/templates/review.html` tested `{% if reviews %}` and iterated `reviews`, while `main.review()` passes `items` (a list of dicts containing `review`, `message`, `detection`, `reasons`). The variable was always undefined, so the page always rendered the empty-state message even though the DB contained one pending row (`reviews.id=1`, `message_id=19`).
+
+**Fix:**
+- Template now iterates `items` and renders each pending review with message text, source, detection score, reasons, and approve/reject/edit/learn actions.
+- Added missing localized strings (`edited_text`, `learn_rule`, `reasons`) to both `fa.json` and `en.json`.
+- The route now renders inside the open DB session to avoid detached-instance lazy loads.
+- Added regression test `test_review_page_lists_pending_review`.
+
+**Verification after redeploy:** HTTP check `[PASS]` in both FA RTL and EN LTR (review id `#1` present, empty state absent); full HTTP auth/security suite `49 passed, 0 failed`.
+
+---
+
+## 10. Addendum — Telegram login-code failure (`auth_failed`)
+
+**Issue reported:** clicking "ارسال کد" never sent a code; status showed `auth_failed`, `مجاز: خیر`, with reference `2dbd615a`.
+
+**Root cause (server logs, redacted):** the existing Telethon auth key had been used from two IPs (`AuthKeyDuplicatedError`). The manager sets `_retry_disabled=True` on that permanent failure, and `ensure_connected()` early-returns while that flag is set — so the send-code route never reached `send_code_request()`. `log_out()` also left `_retry_disabled=True` after deleting the session file, so logout could not recover the account either.
+
+**Fix (commit `9d4a9bd`):**
+- `TelethonManager.reset_session()` stops the client, deletes the stale `.session` file, clears all failure flags (`_retry_disabled`, `_connect_error`, flood-wait/backoff state), and starts a fresh client that generates a new auth key. A transient reconnect failure after the reset is logged but no longer reported as a reset failure.
+- `log_out()` now performs a best-effort remote logout and always calls `reset_session()` locally.
+- The "ارسال کد" route detects `auth_failed` and resets the stale session before requesting a new code.
+- Regression tests: `test_reset_session_clears_auth_failed_and_allows_new_code`, `test_log_out_resets_session_even_when_remote_logout_fails`, `test_telegram_send_code_resets_invalid_session`.
+
+---
+
+## 11. Addendum — "کد نامعتبر است." on code verification
+
+**Issue reported:** after sending the phone number, the page showed `کد نامعتبر است.` / `Invalid code.` even before a code was entered.
+
+**Root cause:** `TelegramCodeForm.phone` was `DataRequired()`, but the verify card in `telegram.html` only renders the `code` and 2FA `password` fields — the phone field is not rendered. Any POST to `/telegram/verify` therefore failed form validation regardless of the code. The route also called `.strip()` on a possibly missing phone value.
+
+**Fix (commit `1e7c33f`):**
+- `TelegramCodeForm.phone` is now optional; `sign_in()` already falls back to the in-memory phone from the send-code step.
+- Route uses `(form.phone.data or "").strip()` so a blank phone is safe.
+- Regression test `test_telegram_verify_accepts_code_without_reentering_phone`.
+
+---
+
+## 12. Final verification after all addenda
+
+- Local pytest: **280 passed**, 49 warnings.
+- VPS pytest: **280 passed**, 49 warnings.
+- HTTP auth/security suite: **49 passed, 0 failed** (after Review Center fix).
+- Telegram page: no longer returns 500 on `AuthKeyDuplicatedError`; after a safe local session reset via `/telegram/logout`, status becomes `متصل`/`connected` with no server-error hint.
+- A stray copy of the repo under `Documents/Qoder/...` was mistakenly selected by an automated upload script and briefly put older files on the VPS. It was corrected by uploading from the canonical repo path; the service was restarted with an explicit port-free check. Final service state: `active`, `login=200`, single process bound to `0.0.0.0:8080`.
+
+**Remaining user action:** entering the Telegram login code (and 2FA password, if enabled) must be done by the account owner. No phone number, code, or password appears in this report or in application logs. `queue.publishing_enabled` remains `false` until reconnection is confirmed; it was not enabled by this deployment.
