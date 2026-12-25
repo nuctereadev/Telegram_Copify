@@ -14,6 +14,13 @@ from typing import Iterable, Sequence
 _URL_RE = re.compile(r"https?://\S+|t\.me/\S+", re.IGNORECASE)
 _MENTION_RE = re.compile(r"(?<![\w])@([A-Za-z0-9_]{4,})")
 
+# Markdown-style markers frequently left raw in channel posts (cross-posted by
+# bots that render them as formatting). Matching Telegram's parse rules: a pair
+# must not touch word characters on either side and cannot span lines.
+_MARKDOWN_BOLD_RE = re.compile(r"(?<![\w])\*\*(.+?)\*\*(?![\w])")
+_MARKDOWN_ITALIC_RE = re.compile(r"(?<![\w])__([^_\n]+?)__(?![\w])")
+_MARKDOWN_CODE_RE = re.compile(r"`([^`\n]+?)`")
+
 
 @dataclass
 class ReplacementSpec:
@@ -209,6 +216,75 @@ def remap_entities_after_edit(
     return recover_link_entities(new_text, entities_to_utf16(new_text, deduped))
 
 
+def _merge_non_overlapping(primary: list[dict], secondary: list[dict]) -> list[dict]:
+    """Merge entity lists; ``primary`` wins any overlap with ``secondary``."""
+    combined = [(int(e["offset"]), int(e["length"]), 0, e) for e in primary]
+    combined += [(int(e["offset"]), int(e["length"]), 1, e) for e in secondary]
+    combined.sort(key=lambda item: (item[0], item[2], -item[1]))
+    result: list[dict] = []
+    last_end = -1
+    for start, length, _priority, entity in combined:
+        if start < last_end:
+            continue
+        result.append(entity)
+        last_end = start + length
+    return result
+
+
+def normalize_markdown(
+    text: str | None, entities: Iterable[dict] | None
+) -> tuple[str, list[dict] | None, bool]:
+    """Turn raw markdown markers (``**bold**``, ``__italic__``, `` `code` ``) into entities.
+
+    Channel posts cross-posted by bots often keep literal markers in the text
+    while readers see formatted output. Publishing such text verbatim shows
+    the asterisks in the destination, so the markers are stripped here and
+    replaced with real formatting entities, mirroring Telegram's markdown
+    parsing rules (pairs must not touch word characters or span lines).
+    """
+    old_text = text or ""
+    matches: list[tuple[int, int, str, str]] = []
+    for pattern, entity_type in (
+        (_MARKDOWN_BOLD_RE, "bold"),
+        (_MARKDOWN_ITALIC_RE, "italic"),
+        (_MARKDOWN_CODE_RE, "code"),
+    ):
+        for match in pattern.finditer(old_text):
+            content = match.group(1)
+            if not content or content.strip() != content:
+                continue
+            matches.append((match.start(), match.end(), content, entity_type))
+    if not matches:
+        return old_text, list(entities) if entities else None, False
+
+    matches.sort(key=lambda m: (m[0], -m[1]))
+    selected: list[tuple[int, int, str, str]] = []
+    last_end = -1
+    for start, end, content, entity_type in matches:
+        if start < last_end:
+            continue
+        selected.append((start, end, content, entity_type))
+        last_end = end
+
+    new_parts: list[str] = []
+    parsed: list[dict] = []  # code-point offsets
+    cursor = 0
+    for start, end, content, entity_type in selected:
+        new_parts.append(old_text[cursor:start])
+        parsed.append(
+            {"type": entity_type, "offset": sum(len(p) for p in new_parts), "length": len(content)}
+        )
+        new_parts.append(content)
+        cursor = end
+    new_parts.append(old_text[cursor:])
+    new_text = "".join(new_parts)
+
+    parsed_utf16 = entities_to_utf16(new_text, parsed)
+    remapped = remap_entities_after_edit(old_text, entities, new_text)
+    merged = _merge_non_overlapping(parsed_utf16, remapped)
+    return new_text, merged, True
+
+
 def _delta_function(replacements: list[tuple[int, int, int]]) -> list[tuple[int, int]]:
     """Cumulative delta at each replaced span end, sorted by end position."""
     events: dict[int, int] = {}
@@ -290,6 +366,127 @@ def apply_replacements(
         changed=True,
         applied_replacements=applied,
     )
+
+
+def strip_links(text: str | None, entities: Iterable[dict] | None) -> ProcessedText:
+    """Remove links and usernames from the text: visible URLs and @mentions
+    are deleted and ``url`` / ``text_link`` / ``mention`` / ``text_mention``
+    entities dropped. Remaining entities are re-anchored to their surviving
+    spans; formatting inside a deleted span is lost."""
+    text = text or ""
+    if not text:
+        return ProcessedText(text=text, entities=list(entities) if entities else None, changed=False)
+
+    removable_types = ("url", "text_link", "mention", "text_mention")
+    cp_entities = entities_to_codepoint(text, entities)
+    spans: list[tuple[int, int]] = []
+    for ent in cp_entities:
+        if not isinstance(ent, dict) or ent.get("type") not in removable_types:
+            continue
+        try:
+            start = int(ent["offset"])
+            length = int(ent["length"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start < 0 or length <= 0 or start + length > len(text):
+            continue
+        spans.append((start, start + length))
+    url_spans: list[tuple[int, int]] = []
+    for match in _URL_RE.finditer(text):
+        # Don't swallow trailing punctuation right after the URL.
+        end = match.end()
+        while end > match.start() and text[end - 1] in ".,;:!?،؛؟\"'":
+            end -= 1
+        if end > match.start():
+            url_spans.append((match.start(), end))
+            spans.append((match.start(), end))
+    for match in _MENTION_RE.finditer(text):
+        if any(s <= match.start() < e for s, e in url_spans):
+            continue
+        spans.append((match.start(), match.end()))
+    if not spans:
+        return ProcessedText(text=text, entities=entities, changed=False)
+
+    spans.sort()
+    merged: list[tuple[int, int]] = []
+    for start, end in spans:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    # Absorb one adjacent space so words don't end up double-spaced. Prefer
+    # the space after the link; fall back to the one before it.
+    extended: list[tuple[int, int]] = []
+    for start, end in merged:
+        if end < len(text) and text[end] == " ":
+            end += 1
+        elif start > 0 and text[start - 1] == " ":
+            start -= 1
+        extended.append((start, end))
+    extended.sort()
+    merged = []
+    for start, end in extended:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    pieces: list[str] = []
+    cursor = 0
+    deltas: list[tuple[int, int, int]] = []
+    for start, end in merged:
+        pieces.append(text[cursor:start])
+        deltas.append((start, end, start - end))
+        cursor = end
+    pieces.append(text[cursor:])
+    new_text = "".join(pieces)
+
+    events = _delta_function(deltas)
+    ends = [e[0] for e in events]
+
+    def delta_at(pos: int) -> int:
+        idx = bisect.bisect_right(ends, pos)
+        return events[idx - 1][1] if idx > 0 else 0
+
+    def surviving(start: int, end: int) -> list[tuple[int, int]]:
+        result: list[tuple[int, int]] = []
+        cursor = start
+        for s, e in merged:
+            if e <= start or s >= end:
+                continue
+            if s > cursor:
+                result.append((cursor, min(s, end)))
+            cursor = max(cursor, e)
+        if cursor < end:
+            result.append((cursor, end))
+        return result
+
+    new_entities: list[dict] = []
+    for ent in cp_entities:
+        if not isinstance(ent, dict) or ent.get("type") in removable_types:
+            continue
+        try:
+            start = int(ent["offset"])
+            length = int(ent["length"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if start < 0 or length <= 0 or start + length > len(text):
+            continue
+        survivors = surviving(start, start + length)
+        if not survivors:
+            continue
+        new_start, new_end = max(survivors, key=lambda s: s[1] - s[0])
+        new_ent = dict(ent)
+        new_ent["offset"] = new_start + delta_at(new_start)
+        new_ent["length"] = (new_end - new_start) + (delta_at(new_end) - delta_at(new_start))
+        if new_ent["length"] <= 0:
+            continue
+        new_entities.append(new_ent)
+
+    new_entities = [e for e in new_entities if int(e["offset"]) + int(e["length"]) <= len(new_text)]
+    utf16_entities = entities_to_utf16(new_text, new_entities)
+    return ProcessedText(text=new_text, entities=utf16_entities or None, changed=True)
 
 
 def append_footer(text: str, entities: list[dict] | None, footer_template: str | None, context: dict | None = None) -> ProcessedText:

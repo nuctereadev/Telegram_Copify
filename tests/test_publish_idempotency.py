@@ -191,6 +191,38 @@ def test_uncertain_network_error_requires_manual_confirmation(session, monkeypat
     assert job.status == "needs_confirm"
 
 
+def test_error_classification_ignores_local_download_failures():
+    from app.telegram.bot_api import error_is_retryable, error_is_uncertain_send
+
+    download = ApiError(0, "media download failed (protected content or network error)", "download")
+    assert error_is_uncertain_send(download) is False
+    assert error_is_retryable(download) is True
+
+    network = ApiError(0, "network error: simulated disconnect", "copyMessage")
+    assert error_is_uncertain_send(network) is True
+    assert error_is_retryable(network) is False
+
+
+@respx.mock
+def test_local_download_failure_stays_retryable_not_uncertain(session, monkeypatch):
+    """A failed media download never reached Telegram, so the job must not
+    demand manual confirmation (regression for job #23)."""
+    job = _make_job(session)
+
+    def download_fail(self, *args, **kwargs):
+        raise ApiError(0, "media download failed (protected content or network error)", "download")
+
+    monkeypatch.setattr(BotApi, "copy_message", download_fail)
+
+    PublisherWorker(BOT, None, _limiter(), worker_id="idem-download")._process_one()
+
+    job = _refresh(session, job)
+    assert job.status == "pending"  # retried automatically, not dead-lettered
+    assert job.publish_state != "uncertain"
+    assert job.error_type != "uncertain_send"
+    assert job.attempts == 1
+
+
 def test_restart_without_journal_moves_in_flight_to_manual_confirm(session):
     job = _make_job(session)
     session.execute(

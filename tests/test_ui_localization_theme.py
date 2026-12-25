@@ -37,6 +37,36 @@ def test_english_login_page_is_translated(client):
     assert "login_btn" not in body
 
 
+def test_language_switch_stays_on_current_page(logged_in_client):
+    body = logged_in_client.get("/filters").data.decode("utf-8")
+    assert "/lang/en?next=/filters" in body
+
+    response = logged_in_client.get("/lang/en?next=/filters")
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/filters"
+
+
+def test_language_switch_preserves_query_string(logged_in_client):
+    body = logged_in_client.get("/queue?tab=dead").data.decode("utf-8")
+    assert "/lang/fa?next=/queue?tab%3Ddead" in body
+
+    response = logged_in_client.get("/lang/fa?next=/queue?tab%3Ddead")
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/queue?tab=dead"
+
+
+def test_language_switch_rejects_external_next(client):
+    response = client.get("/lang/en?next=https://evil.example")
+    assert response.status_code == 302
+    assert response.headers["Location"].startswith("/")
+    assert "evil.example" not in response.headers["Location"]
+
+    response = client.get("/lang/en?next=//evil.example")
+    assert response.status_code == 302
+    assert response.headers["Location"].startswith("/")
+    assert "evil.example" not in response.headers["Location"]
+
+
 # -------------------------------------------------------------- direction
 
 def test_persian_login_page_is_rtl(client):

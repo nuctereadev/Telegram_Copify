@@ -24,6 +24,8 @@ class FilterContext:
 class FilterResult:
     allowed: bool = True
     reason: str = ""
+    # Set when a rule rewrote the message text (e.g. keyword removal).
+    modified_text: str | None = None
 
 
 class FilterEngine:
@@ -37,10 +39,15 @@ class FilterEngine:
 
     def check(self, ctx: FilterContext) -> FilterResult:
         scoped = [r for r in self.rules if self._applies(r, ctx)]
+        text = ctx.text
         for rule in scoped:
-            result = self._evaluate(rule, ctx)
+            result = self._evaluate(rule, ctx, text)
             if not result.allowed:
                 return result
+            if result.modified_text is not None:
+                text = result.modified_text
+        if text != ctx.text:
+            return FilterResult(allowed=True, modified_text=text)
         return FilterResult(allowed=True)
 
     def _applies(self, rule, ctx: FilterContext) -> bool:
@@ -54,10 +61,10 @@ class FilterEngine:
             return rule.scope_id == ctx.route_id
         return False
 
-    def _evaluate(self, rule, ctx: FilterContext) -> FilterResult:
+    def _evaluate(self, rule, ctx: FilterContext, text: str | None) -> FilterResult:
         rule_type = rule.rule_type
         value = self._value(rule)
-        text = ctx.text or ""
+        text = text or ""
         lowered = text.lower()
 
         if rule_type == "keyword_blacklist":
@@ -65,6 +72,21 @@ class FilterEngine:
             for word in keywords:
                 if re.search(r"(?<![\w])" + re.escape(str(word).lower()) + r"(?![\w])", lowered):
                     return FilterResult(False, f"keyword blacklist: {word}")
+        elif rule_type == "keyword_redact":
+            # Remove forbidden words from the text and let the message through.
+            keywords = value.get("keywords", []) if isinstance(value, dict) else [value]
+            new_text = text
+            changed = False
+            for word in keywords:
+                pattern = r"(?<![\w])" + re.escape(str(word)) + r"(?![\w])"
+                new_text, count = re.subn(pattern, "", new_text, flags=re.IGNORECASE)
+                changed = changed or count > 0
+            if changed:
+                new_text = re.sub(r"[ \t\u200c]+", " ", new_text).strip()
+                if not new_text and not ctx.media_kinds:
+                    return FilterResult(False, "message became empty after keyword removal")
+                if new_text != text:
+                    return FilterResult(allowed=True, modified_text=new_text)
         elif rule_type == "keyword_whitelist":
             keywords = value.get("keywords", []) if isinstance(value, dict) else [value]
             if keywords and not any(

@@ -153,6 +153,101 @@ def test_album_caption_changed_copy_then_edit_caption(session):
 
 
 @respx.mock
+def test_media_download_fetches_exact_source_message(session, tmp_path):
+    """The re-upload path must fetch the exact source message by id; a
+    min_id-only fetch returns the newest channel message instead (Telethon
+    order is newest-first), which would silently download the wrong media."""
+    from pathlib import Path
+
+    source = make_source(session)
+    destination = make_destination(session)
+    message = make_message(
+        session, source, text="cap", content_type="video",
+        media=[{"kind": "video"}], source_message_id=57,
+    )
+    session.commit()
+
+    class FakeTelethon:
+        def __init__(self):
+            self.fetched_ids = []
+
+        def resolve_peer(self, identifier):
+            return object()
+
+        def fetch_messages(self, entity, min_id=0, limit=100, ids=None, max_id=0):
+            ids_list = list(ids) if isinstance(ids, (list, tuple)) else [ids]
+            self.fetched_ids.append(ids_list)
+            if ids_list == [57]:
+                return [object()]
+            return []
+
+        def download_media(self, message, file_path):
+            Path(file_path).write_bytes(b"fake video")
+            return file_path
+
+    fake = FakeTelethon()
+    engine = PublishingEngine(BOT, telethon_manager=fake, media_dir=tmp_path)
+    target = _target(
+        message, destination, source,
+        processed=ProcessedText(text="cap", entities=None, changed=True),
+    )
+    # A stale "message_id" from the media row (local DB id) must be ignored:
+    # it is not a Telegram id and would fetch a message without media.
+    path = engine._download(target, {"kind": "video", "position": 0, "message_id": 55})
+    assert path is not None
+    assert Path(path).exists()
+    assert fake.fetched_ids == [[57]]
+
+
+@respx.mock
+def test_album_download_uses_member_position(session, tmp_path):
+    """For albums each media item position maps to the matching member's
+    Telegram id, so every item downloads its own media."""
+    from pathlib import Path
+
+    source = make_source(session)
+    destination = make_destination(session)
+    parent = make_message(session, source, text="cap", content_type="album", source_message_id=57)
+    members = [parent]
+    for sid in (58, 59):
+        member = make_message(
+            session, source, text="", content_type="photo",
+            source_message_id=sid, album_parent_id=parent.id,
+        )
+        members.append(member)
+    session.commit()
+    parent.album_members = members
+
+    class FakeTelethon:
+        def __init__(self):
+            self.fetched_ids = []
+
+        def resolve_peer(self, identifier):
+            return object()
+
+        def fetch_messages(self, entity, min_id=0, limit=100, ids=None, max_id=0):
+            ids_list = list(ids) if isinstance(ids, (list, tuple)) else [ids]
+            self.fetched_ids.append(ids_list)
+            if ids_list and ids_list[0] in (57, 58, 59):
+                return [object()]
+            return []
+
+        def download_media(self, message, file_path):
+            Path(file_path).write_bytes(b"fake media")
+            return file_path
+
+    fake = FakeTelethon()
+    engine = PublishingEngine(BOT, telethon_manager=fake, media_dir=tmp_path)
+    target = _target(
+        parent, destination, source,
+        processed=ProcessedText(text="cap", entities=None, changed=True),
+    )
+    path = engine._download(target, {"kind": "photo", "position": 1, "message_id": parent.id})
+    assert path is not None
+    assert fake.fetched_ids == [[58]]
+
+
+@respx.mock
 def test_flood_wait_raises_with_retry_after(session):
     respx.post(f"{API}/copyMessage").mock(
         return_value=httpx.Response(
@@ -307,6 +402,21 @@ def test_build_processed_text_applies_rules_and_footer(session):
     assert processed.changed
 
 
+def test_build_processed_text_strips_markdown_markers_into_entities(session):
+    source = make_source(session, "mdsource")
+    destination = make_destination(session, "@mddest")
+    route = make_route(session, source, destination)
+    message = make_message(session, source, text="**Source:**\nGhuuugg")
+    message.entities_json = '[{"type": "bold", "offset": 0, "length": 7}]'
+    session.commit()
+    _no_footer(session)
+
+    processed = build_processed_text(session, message, route, destination)
+    assert processed.text == "Source:\nGhuuugg"
+    assert processed.entities == [{"type": "bold", "offset": 0, "length": 7}]
+    assert processed.changed
+
+
 def test_build_processed_text_applies_all_scopes_in_priority_order(session):
     from app.models import ReplacementRule
 
@@ -330,4 +440,86 @@ def test_build_processed_text_applies_all_scopes_in_priority_order(session):
     assert processed.text == "G S D R KEEP"
     assert len(processed.applied_replacements) == 4
     assert not processed.errors
+
+
+def test_build_processed_text_strips_links_when_enabled(session):
+    from app.repositories import SettingsRepository
+
+    source = make_source(session, "linksrc")
+    destination = make_destination(session, "@linkdest")
+    route = make_route(session, source, destination)
+    message = make_message(session, source, text="see https://t.me/foo now")
+    message.entities_json = '[{"type": "bold", "offset": 0, "length": 3}]'
+    session.commit()
+    _no_footer(session)
+
+    SettingsRepository(session).set("processing.strip_links", True)
+    session.commit()
+    processed = build_processed_text(session, message, route, destination)
+    assert processed.text == "see now"
+    assert processed.entities == [{"type": "bold", "offset": 0, "length": 3}]
+    assert processed.changed
+
+    SettingsRepository(session).set("processing.strip_links", False)
+    session.commit()
+    processed = build_processed_text(session, message, route, destination)
+    assert processed.text == "see https://t.me/foo now"
+    assert not processed.changed
+
+
+def test_build_processed_text_keeps_admin_footer_and_rules_when_strip_enabled(session):
+    """Links/usernames the admin configured (footer, replacement rules) must
+    survive strip-links; only the received post's links are removed."""
+    from app.models import ReplacementRule
+    from app.repositories import SettingsRepository
+
+    source = make_source(session, "footersrc")
+    destination = make_destination(
+        session, "@footerdest", footer_template="---\nکانال ما: @MyChannel"
+    )
+    route = make_route(session, source, destination)
+    session.add(
+        ReplacementRule(
+            scope="route", scope_id=route.id,
+            source_identifier="oursite", destination_identifier="https://my.site.ir",
+            match_type="phrase", priority=0, is_active=True,
+            name="Own site", operation="replace",
+        )
+    )
+    message = make_message(session, source, text="post @someone https://x.com from oursite")
+    SettingsRepository(session).set("processing.strip_links", True)
+    session.commit()
+
+    processed = build_processed_text(session, message, route, destination)
+    assert processed.text == "post from https://my.site.ir\n\n---\nکانال ما: @MyChannel"
+    assert processed.changed
+
+
+def test_worker_cancels_link_only_post_when_strip_enabled(session):
+    from app.repositories import SettingsRepository
+
+    source = make_source(session)
+    destination = make_destination(session)
+    route = make_route(session, source, destination)
+    message = make_message(session, source, text="https://example.com/x")
+    job = QueueJob(
+        message_id=message.id, route_id=route.id, destination_id=destination.id,
+        status="pending", next_attempt_at=utcnow(),
+    )
+    session.add(job)
+    SettingsRepository(session).set("processing.strip_links", True)
+    session.commit()
+    _no_footer(session)
+
+    limiter = RateLimiter(
+        global_settings=lambda: {"max_posts": 1000, "window_seconds": 3600},
+        destination_limits=lambda dest_id: (0, 3600),
+    )
+    worker = PublisherWorker(BOT, None, limiter, worker_id="w-strip")
+    worker._process_one()
+    session.refresh(job)
+    assert job.status == "cancelled"
+    session.refresh(message)
+    assert message.status == "filtered"
+    assert "only links" in (message.reject_reason or "")
 

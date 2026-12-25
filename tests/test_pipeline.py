@@ -188,6 +188,81 @@ def test_cross_source_duplicate_rejected(session):
     assert dup.reject_reason == "cross_source_duplicate"
 
 
+def test_smart_duplicate_reported_as_duplicate_not_ad_rejection(session):
+    """A same-destination duplicate must be labeled 'duplicate', not ad-rejected."""
+    source = make_source(session)
+    destination = make_destination(session)
+    make_route(session, source, destination)
+    session.commit()
+
+    text = "این یک کپشن طولانی تستی است که برای بررسی تکراری بودن استفاده میشود"
+    first = make_message(session, source, text=text)
+    session.commit()
+    assert pl.process_collected_message(session, first.id) == "queued"
+    session.commit()
+    first_job = session.scalar(select(QueueJob).where(QueueJob.message_id == first.id))
+    first_job.status = "published"
+    session.commit()
+
+    dup = make_message(session, source, text=text, source_message_id=2000)
+    session.commit()
+    assert pl.process_collected_message(session, dup.id) == "rejected"
+    session.commit()
+    assert dup.reject_reason == "duplicate: smart_duplicate"
+    assert session.scalar(select(QueueJob).where(QueueJob.message_id == dup.id)) is None
+
+
+def test_smart_duplicate_detection_disabled_queues_duplicate(session):
+    """With dedupe.smart_enabled off, an identical post must still be queued."""
+    from app.repositories import SettingsRepository
+
+    SettingsRepository(session).set("dedupe.smart_enabled", False)
+    source = make_source(session)
+    destination = make_destination(session)
+    make_route(session, source, destination)
+    session.commit()
+
+    text = "این یک کپشن طولانی تستی است که برای بررسی تکراری بودن استفاده میشود"
+    first = make_message(session, source, text=text)
+    session.commit()
+    assert pl.process_collected_message(session, first.id) == "queued"
+    session.commit()
+    first_job = session.scalar(select(QueueJob).where(QueueJob.message_id == first.id))
+    first_job.status = "published"
+    session.commit()
+
+    dup = make_message(session, source, text=text, source_message_id=2001)
+    session.commit()
+    assert pl.process_collected_message(session, dup.id) == "queued"
+    session.commit()
+    assert session.scalar(select(QueueJob).where(QueueJob.message_id == dup.id)) is not None
+
+
+def test_keyword_redact_removes_word_and_queues(session):
+    from app.models import FilterRule
+
+    source = make_source(session)
+    destination = make_destination(session)
+    make_route(session, source, destination)
+    session.add(
+        FilterRule(
+            scope="global",
+            rule_type="keyword_redact",
+            value_json='{"keywords": ["casino"]}',
+            is_active=True,
+        )
+    )
+    session.commit()
+    message = make_message(session, source, text="سلام casino عزیز خوش آمدید")
+    session.commit()
+
+    assert pl.process_collected_message(session, message.id) == "queued"
+    session.commit()
+    assert message.text == "سلام عزیز خوش آمدید"
+    job = session.scalar(select(QueueJob).where(QueueJob.message_id == message.id))
+    assert job is not None and job.status == "pending"
+
+
 def test_learn_rule_from_review(session):
     source = make_source(session)
     destination = make_destination(session)

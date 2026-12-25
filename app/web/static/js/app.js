@@ -156,6 +156,46 @@
       .catch(function () { /* server briefly unavailable */ });
   }
 
+  /* ------------------------------------------------------ live queue table */
+  var queueBody = document.getElementById("queue-body");
+  var queueUpdated = document.getElementById("queue-last-updated");
+  var queueBusy = false;
+  var lastQueueHtml = "";
+
+  function refreshQueue() {
+    if (!queueBody || queueBusy || document.hidden) return;
+    // Keep a focused confirm/retry form intact while the operator is using it.
+    var active = document.activeElement;
+    if (active && queueBody.contains(active)) return;
+    var url = queueBody.getAttribute("data-url") || "/queue/data";
+    url += (url.indexOf("?") === -1 ? "?" : "&") + "_=" + Date.now();
+    queueBusy = true;
+    fetch(url, { credentials: "same-origin", headers: { "Accept": "text/html" } })
+      .then(function (r) {
+        if (!r.ok || r.redirected) throw new Error("http " + r.status);
+        return r.text();
+      })
+      .then(function (html) {
+        if (html !== lastQueueHtml) {
+          lastQueueHtml = html;
+          queueBody.textContent = "";
+          queueBody.insertAdjacentHTML("beforeend", html);
+        }
+        if (queueUpdated) {
+          queueUpdated.textContent = formatTemplate("queue-last-updated", {
+            time: new Date().toLocaleTimeString()
+          });
+        }
+      })
+      .catch(function () { /* server briefly unavailable */ })
+      .then(function () { queueBusy = false; });
+  }
+
+  if (queueBody) {
+    setInterval(refreshQueue, 3000);
+    refreshQueue();
+  }
+
   function connectSSE() {
     if (window.EventSource === undefined) {
       setInterval(fetchStatus, 10000);
@@ -180,6 +220,7 @@
         if (data.payload.collected) toastKey("collected", "success", { count: data.payload.collected });
       }
       fetchStatus();
+      refreshQueue();
     };
     source.onerror = function () {
       var dot = document.getElementById("live-dot");

@@ -18,9 +18,19 @@
       </div>
       <div>
         <label>{{ t('ad_thresholds') }}</label>
-        {{ form.review_threshold() }} / {{ form.reject_threshold() }}
+        <div class="threshold-pair">
+          <div>
+            <span class="muted small">{{ t('ad_threshold_review') }}</span>
+            {{ form.review_threshold(placeholder=global_thresholds.review) }}
+          </div>
+          <div>
+            <span class="muted small">{{ t('ad_threshold_reject') }}</span>
+            {{ form.reject_threshold(placeholder=global_thresholds.reject) }}
+          </div>
+        </div>
       </div>
     </div>
+    <p class="muted" style="margin:8px 0 0;font-size:12.5px">{{ t('ad_thresholds_hint') }}</p>
     <div style="margin-top:14px"><button class="btn primary">{{ t('add_route_btn') }}</button></div>
   </form>
 </div>
@@ -28,13 +38,24 @@
 <div class="card">
   <div class="table-wrap">
     <table>
-      <tr><th>{{ t('source') }}</th><th>{{ t('destination') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
-      {% for route in routes %}
+      <tr><th>{{ t('source') }}</th><th>{{ t('destination') }}</th><th>{{ t('ad_thresholds') }}</th><th>{{ t('status') }}</th><th>{{ t('actions') }}</th></tr>
+      {% for route, thresholds in routes %}
       <tr>
         <td>{{ route.source.title or route.source.username }}</td>
         <td>{{ route.destination.name or route.destination.chat_id }}</td>
+        <td>
+          {% if thresholds %}
+            {{ thresholds[0] }} / {{ thresholds[1] }}
+          {% else %}
+            <span class="muted">{{ t('ad_thresholds_global') }} ({{ global_thresholds.review }} / {{ global_thresholds.reject }})</span>
+          {% endif %}
+        </td>
         <td><span class="badge {{ 'green' if route.is_active else 'gray' }}">{{ t('active') if route.is_active else t('paused') }}</span></td>
         <td>
+          <form class="inline-form" method="post" action="{{ url_for('main.routing_toggle', route_id=route.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn small">{{ t('pause') if route.is_active else t('activate') }}</button>
+          </form>
           <form class="inline-form" method="post" action="{{ url_for('main.routing_delete', route_id=route.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn small danger">{{ t('delete') }}</button>
@@ -42,7 +63,7 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="4" class="muted">{{ t('no_routes') }}</td></tr>
+      <tr><td colspan="5" class="muted">{{ t('no_routes') }}</td></tr>
       {% endfor %}
     </table>
   </div>

@@ -255,7 +255,6 @@ class PublishingEngine:
                 **(json.loads(item.attributes_json) if item.attributes_json else {}),
                 "kind": item.kind,
                 "position": item.position,
-                "message_id": item.message_id,
             }
             for item in items
         ]
@@ -311,11 +310,20 @@ class PublishingEngine:
         except Exception as exc:
             logger.error("cannot resolve source peer for download: %s", exc)
             return None
-        messages = self.telethon.fetch_messages(entity, min_id=target.message.source_message_id - 1, limit=1)
+        # ``media["message_id"]`` is the local DB row id (messages.id), NOT a
+        # Telegram id; fetching by it grabs the wrong message (no media ->
+        # download fails). Use the target's Telegram id, or for albums the
+        # member matching the item position.
+        position = media.get("position", 0)
+        message_ref = target.message.source_message_id
+        if target.message.content_type == "album":
+            members = getattr(target.message, "album_members", None) or []
+            if position < len(members):
+                message_ref = int(members[position].source_message_id)
+        messages = self.telethon.fetch_messages(entity, ids=message_ref)
         if not messages:
             return None
         source_message = messages[0]
-        message_ref = media.get("message_id") or target.message.source_message_id
         position = media.get("position", 0)
         token = uuid.uuid4().hex[:12]
         path = self.media_dir / (

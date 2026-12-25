@@ -184,6 +184,29 @@ def test_routing_add(sources_and_destination, logged_in_client):
         assert route.is_active is True
 
 
+def test_routing_form_lists_existing_sources_and_destinations(sources_and_destination, logged_in_client):
+    source, destination = sources_and_destination
+    response = logged_in_client.get("/routing")
+    assert response.status_code == 200
+    html = response.data.decode("utf-8")
+    assert '<select id="source_id"' in html
+    assert f'<option value="{source.id}">' in html
+    assert source.username in html
+    assert '<select id="destination_id"' in html
+    assert f'<option value="{destination.id}">' in html
+    assert destination.chat_id in html
+
+
+def test_routing_add_rejects_unknown_source_or_destination(sources_and_destination, logged_in_client):
+    response = logged_in_client.post(
+        "/routing/add",
+        data={"source_id": "99999", "destination_id": "99999"},
+    )
+    assert response.status_code == 302
+    with SessionLocal() as session:
+        assert session.scalars(select(Route)).all() == []
+
+
 def test_routing_page_renders_empty(logged_in_client):
     response = logged_in_client.get("/routing")
     assert response.status_code == 200
@@ -223,6 +246,38 @@ def test_queue_page_renders_with_job(sources_and_destination, logged_in_client):
     assert response.status_code == 200
     assert b"queue page payload" in response.data
     assert destination.chat_id.encode() in response.data
+
+
+def test_queue_data_endpoint_returns_live_rows(sources_and_destination, logged_in_client):
+    source, destination = sources_and_destination
+    with SessionLocal() as session:
+        route = make_route(session, source, destination)
+        message = make_message(session, source, text="live queue payload")
+        session.add(
+            QueueJob(
+                message_id=message.id,
+                route_id=route.id,
+                destination_id=destination.id,
+                status="pending",
+                next_attempt_at=utcnow(),
+            )
+        )
+        session.commit()
+
+    response = logged_in_client.get("/queue/data")
+    assert response.status_code == 200
+    assert response.headers.get("Cache-Control") == "no-store"
+    assert b"live queue payload" in response.data
+    assert b'name="csrf_token"' in response.data  # action forms stay usable
+
+    # A status filter applies to the AJAX view as well.
+    response = logged_in_client.get("/queue/data?status=published")
+    assert response.status_code == 200
+    assert b"live queue payload" not in response.data
+
+
+def test_queue_data_requires_login(client):
+    assert client.get("/queue/data").status_code == 302
 
 
 def test_review_approve_creates_jobs(sources_and_destination, logged_in_client):
@@ -400,6 +455,8 @@ def test_settings_save(sources_and_destination, logged_in_client):
             "global_rate_window": 7200,
             "max_attempts": 4,
             "publishing_enabled": "y",
+            "strip_links": "y",
+            "smart_dedupe": "y",
         },
     )
     assert response.status_code == 302
@@ -412,6 +469,50 @@ def test_settings_save(sources_and_destination, logged_in_client):
         rate = session.scalar(select(Setting).where(Setting.key == "queue.global_rate_limit"))
         assert rate is not None
         assert "100" in rate.value_json
+        strip = session.scalar(select(Setting).where(Setting.key == "processing.strip_links"))
+        assert strip is not None
+        assert strip.value_json == "true"
+        smart = session.scalar(select(Setting).where(Setting.key == "dedupe.smart_enabled"))
+        assert smart is not None
+        assert smart.value_json == "true"
+
+
+def test_settings_save_strip_links_off_by_default(sources_and_destination, logged_in_client):
+    response = logged_in_client.post(
+        "/settings/save",
+        data={
+            "footer_template": "",
+            "publisher_strategy": "copy",
+            "global_rate_max": 60,
+            "global_rate_window": 3600,
+            "max_attempts": 5,
+            "publishing_enabled": "y",
+        },
+    )
+    assert response.status_code == 302
+    with SessionLocal() as session:
+        strip = session.scalar(select(Setting).where(Setting.key == "processing.strip_links"))
+        assert strip is None or strip.value_json == "false"
+
+
+def test_settings_save_can_disable_smart_dedupe(sources_and_destination, logged_in_client):
+    response = logged_in_client.post(
+        "/settings/save",
+        data={
+            "footer_template": "",
+            "publisher_strategy": "copy",
+            "global_rate_max": 60,
+            "global_rate_window": 3600,
+            "max_attempts": 5,
+            "publishing_enabled": "y",
+        },
+    )
+    assert response.status_code == 302
+    with SessionLocal() as session:
+        smart = session.scalar(select(Setting).where(Setting.key == "dedupe.smart_enabled"))
+        # checkbox unchecked -> False, so duplicates are no longer skipped
+        assert smart is not None
+        assert smart.value_json == "false"
 
 
 def test_api_status_requires_login(client):

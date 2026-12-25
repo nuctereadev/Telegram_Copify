@@ -96,6 +96,34 @@ def test_reject_reason_stored():
     assert "gambling" in result.reason
 
 
+def test_keyword_redact_removes_word_instead_of_blocking():
+    engine = FilterEngine([rule("keyword_redact", {"keywords": ["casino", "bet"]})])
+    result = engine.check(ctx(text="Visit our casino today"))
+    assert result.allowed
+    assert result.modified_text == "Visit our today"
+
+    # No match: text is left untouched (no modified_text marker).
+    untouched = engine.check(ctx(text="normal post"))
+    assert untouched.allowed
+    assert untouched.modified_text is None
+
+    # Case-insensitive and multiple keywords.
+    result2 = engine.check(ctx(text="CASINO and bet are gone"))
+    assert result2.modified_text == "and are gone"
+
+
+def test_keyword_redact_empty_text_only_message_is_rejected():
+    engine = FilterEngine([rule("keyword_redact", {"keywords": ["casino"]})])
+    result = engine.check(ctx(text="casino"))
+    assert not result.allowed
+    assert "empty" in result.reason
+
+    # A media caption that becomes empty is still publishable.
+    with_media = engine.check(ctx(text="casino", media_kinds=["photo"]))
+    assert with_media.allowed
+    assert with_media.modified_text == ""
+
+
 # ---- duplicates -----------------------------------------------------------
 def test_normalize_text():
     assert normalize_text("  Hello   WORLD ") == "hello world"

@@ -40,16 +40,24 @@ class FakeMessage:
 
 
 class FakeTelethon:
-    def __init__(self, messages_by_min_id):
-        self.messages = messages_by_min_id
+    """Emulates Telethon ordering: messages arrive newest-first, filtered by
+    min_id/max_id (0 = unbounded) or by exact ids, capped at ``limit``."""
+
+    def __init__(self, messages):
+        self.messages = list(messages)
         self.resolved = 0
 
     def resolve_peer(self, identifier):
         self.resolved += 1
         return {"title": "Fake Channel"}
 
-    def fetch_messages(self, entity, min_id=0, limit=100):
-        return list(self.messages.get(min_id, []))
+    def fetch_messages(self, entity, min_id=0, limit=100, ids=None, max_id=0):
+        pool = self.messages
+        if ids is not None:
+            pool = [m for m in pool if m.id == ids]
+        else:
+            pool = [m for m in pool if m.id >= min_id and (not max_id or m.id <= max_id)]
+        return sorted(pool, key=lambda m: m.id, reverse=True)[:limit]
 
 
 def test_extract_content_basic():
@@ -77,7 +85,7 @@ def test_collector_stores_and_dedupes(session):
     source = Source(username="chan", title="chan", is_active=True, monitor_interval=60)
     session.add(source)
     session.commit()
-    fake = FakeTelethon({0: [FakeMessage(id=5, text="first"), FakeMessage(id=6, text="second")]})
+    fake = FakeTelethon([FakeMessage(id=5, text="first"), FakeMessage(id=6, text="second")])
     worker = CollectorWorker(fake, stop_event=__import__("threading").Event())
     worker.collect_source(source.id)
     session.refresh(source)
@@ -137,6 +145,34 @@ def test_collector_waits_for_reconnect_without_marking_source_dead(session):
     assert worker._cooldowns[source.id] > 0
 
 
+def test_collector_waits_for_authorization_without_error_spam(session):
+    class UnauthorizedTelethon:
+        connected = True
+        authorized = False
+
+        def ensure_connected(self):
+            return True
+
+        def resolve_peer(self, identifier):
+            raise AssertionError("must not resolve while unauthorized")
+
+    source = Source(username="chan", title="chan", is_active=True)
+    session.add(source)
+    session.commit()
+    worker = CollectorWorker(UnauthorizedTelethon())
+    worker.collect_source(source.id)
+
+    session.refresh(source)
+    assert source.connection_status == "auth_failed"
+    assert source.error_count == 1
+    assert worker._cooldowns[source.id] > 0
+
+    # Repeated checks must not spam Telegram or inflate the error counter.
+    worker.collect_source(source.id)
+    session.refresh(source)
+    assert source.error_count == 1
+
+
 def test_album_finalization_creates_single_job(session):
     from tests.conftest import make_destination, make_route
 
@@ -146,11 +182,11 @@ def test_album_finalization_creates_single_job(session):
     destination = make_destination(session, "@albumdest")
     make_route(session, source, destination)
     session.commit()
-    fake = FakeTelethon({0: [
+    fake = FakeTelethon([
         FakeMessage(id=1, text="album caption", grouped_id=777, photo=True),
         FakeMessage(id=2, text="", grouped_id=777, photo=True),
         FakeMessage(id=3, text="", grouped_id=777, photo=True),
-    ]})
+    ])
     worker = CollectorWorker(fake, album_grace_seconds=15)
     worker.collect_source(source.id)
 
@@ -186,7 +222,7 @@ def test_single_message_album_becomes_normal_post(session):
     destination = make_destination(session, "@singledest")
     make_route(session, source, destination)
     session.commit()
-    fake = FakeTelethon({0: [FakeMessage(id=9, text="solo", grouped_id=999)]})
+    fake = FakeTelethon([FakeMessage(id=9, text="solo", grouped_id=999)])
     worker = CollectorWorker(fake, album_grace_seconds=15)
     worker.collect_source(source.id)
     row = session.scalar(select(Message).where(Message.source_id == source.id))
@@ -203,9 +239,25 @@ def test_incremental_collection_only_fetches_new(session):
     source = Source(username="chan", title="chan", is_active=True, last_message_id=4)
     session.add(source)
     session.commit()
-    fake = FakeTelethon({4: [FakeMessage(id=5, text="new one")]})
+    fake = FakeTelethon([FakeMessage(id=5, text="new one")])
     worker = CollectorWorker(fake)
     worker.collect_source(source.id)
     session.refresh(source)
     assert source.last_message_id == 5
     assert source.collected_count == 1
+
+
+def test_collector_catches_up_across_multiple_pages(session):
+    """A backlog larger than one page must be drained completely."""
+    source = Source(username="chan", title="chan", is_active=True)
+    session.add(source)
+    session.commit()
+    messages = [FakeMessage(id=i, text=f"post {i}") for i in range(1, 251)]
+    fake = FakeTelethon(messages)
+    worker = CollectorWorker(fake)
+    worker.collect_source(source.id)
+    session.refresh(source)
+    rows = session.scalars(select(Message).where(Message.source_id == source.id)).all()
+    assert len(rows) == 250
+    assert source.last_message_id == 250
+    assert source.collected_count == 250

@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 
-from flask import Blueprint, g, redirect, render_template, request, url_for
+from flask import Blueprint, g, make_response, redirect, render_template, request, url_for
 from app.web.flash_i18n import flash  # localized replacement for flask.flash
 from flask_login import current_user, login_required
 from sqlalchemy import func, select
@@ -52,7 +52,10 @@ def set_language(lang: str):
 
     session["lang"] = lang
     session.permanent = True
-    return redirect(request.referrer or url_for("main.dashboard"))
+    next_url = request.args.get("next", "")
+    if not next_url.startswith("/") or next_url.startswith("//"):
+        next_url = url_for("main.dashboard")
+    return redirect(next_url)
 logger = logging.getLogger(__name__)
 
 
@@ -453,12 +456,26 @@ def destination_test(destination_id: int):
 
 
 # ----------------------------------------------------------------- routing
+def _route_form(session) -> RouteForm:
+    form = RouteForm()
+    sources = session.scalars(select(Source).order_by(Source.id)).all()
+    destinations = session.scalars(select(Destination).order_by(Destination.id)).all()
+    form.source_id.choices = [
+        (source.id, f"{source.title or source.username or f'Source #{source.id}'} (#{source.id})")
+        for source in sources
+    ]
+    form.destination_id.choices = [
+        (destination.id, f"{destination.name or destination.chat_id} ({destination.chat_id})")
+        for destination in destinations
+    ]
+    return form
+
+
 @bp.route("/routing")
 @login_required
 def routing():
     with g.session as session:
-        all_sources = session.scalars(select(Source).order_by(Source.id)).all()
-        all_destinations = session.scalars(select(Destination).order_by(Destination.id)).all()
+        form = _route_form(session)
         # Eager-load source/destination so the template can dereference them
         # after this request-scoped session has been closed.
         all_routes = session.scalars(
@@ -466,29 +483,48 @@ def routing():
             .options(selectinload(Route.source), selectinload(Route.destination))
             .order_by(Route.id)
         ).all()
+        from app.repositories import SettingsRepository
+
+        global_thresholds = SettingsRepository(session).get("ad.thresholds", {"review": 35, "reject": 60})
+        routes_view = []
+        for route in all_routes:
+            thresholds = None
+            if route.ad_thresholds_json:
+                try:
+                    parsed = json.loads(route.ad_thresholds_json)
+                    if isinstance(parsed, dict):
+                        thresholds = (parsed.get("review"), parsed.get("reject"))
+                except ValueError:
+                    pass
+            routes_view.append((route, thresholds))
     return render_template(
         "routing.html",
-        sources=all_sources,
-        destinations=all_destinations,
-        routes=all_routes,
-        form=RouteForm(),
+        routes=routes_view,
+        global_thresholds=global_thresholds,
+        form=form,
     )
 
 
 @bp.route("/routing/add", methods=["POST"])
 @login_required
 def routing_add():
-    form = RouteForm()
-    try:
-        source_id = int(form.source_id.data)
-        destination_id = int(form.destination_id.data)
-    except (TypeError, ValueError):
-        flash("Invalid source or destination.", "error")
-        return redirect(url_for("main.routing"))
-    thresholds = None
-    if form.review_threshold.data is not None and form.reject_threshold.data is not None:
-        thresholds = {"review": form.review_threshold.data, "reject": form.reject_threshold.data}
     with g.session as session:
+        form = _route_form(session)
+        if not form.validate_on_submit():
+            flash("Select a valid source and destination.", "error")
+            return redirect(url_for("main.routing"))
+        source_id = form.source_id.data
+        destination_id = form.destination_id.data
+        thresholds = None
+        if form.review_threshold.data is not None or form.reject_threshold.data is not None:
+            if (
+                form.review_threshold.data is None
+                or form.reject_threshold.data is None
+                or form.review_threshold.data > form.reject_threshold.data
+            ):
+                flash("Enter both thresholds with review less than or equal to reject.", "error")
+                return redirect(url_for("main.routing"))
+            thresholds = {"review": form.review_threshold.data, "reject": form.reject_threshold.data}
         exists = session.scalar(
             select(Route).where(Route.source_id == source_id, Route.destination_id == destination_id)
         )
@@ -498,15 +534,14 @@ def routing_add():
             return redirect(url_for("main.routing"))
         source = session.get(Source, source_id)
         destination = session.get(Destination, destination_id)
-        if source is not None and destination is not None:
-            source_identifier = source.username or (f"-100{source.peer_id}" if source.peer_id else "")
-            try:
-                if source_identifier and normalize_chat_id(source_identifier) == destination.chat_id:
-                    flash("Source and destination cannot be the same chat.", "error")
-                    session.rollback()
-                    return redirect(url_for("main.routing"))
-            except ValueError:
-                pass
+        source_identifier = source.username or (f"-100{source.peer_id}" if source.peer_id else "")
+        try:
+            if source_identifier and normalize_chat_id(source_identifier) == destination.chat_id:
+                flash("Source and destination cannot be the same chat.", "error")
+                session.rollback()
+                return redirect(url_for("main.routing"))
+        except ValueError:
+            pass
         route = RouteRepository(session).create(
             source_id=source_id,
             destination_id=destination_id,
@@ -609,24 +644,22 @@ def routing_default_replacements(route_id: int):
 
 
 # ------------------------------------------------------------------- queue
+def _queue_jobs(session, status_filter: str) -> list[QueueJob]:
+    """Latest queue jobs for the given status filter (or all of them)."""
+    options = (selectinload(QueueJob.message), selectinload(QueueJob.destination))
+    stmt = select(QueueJob).options(*options).order_by(QueueJob.id.desc()).limit(200)
+    if status_filter:
+        stmt = stmt.where(QueueJob.status == status_filter)
+    return list(session.scalars(stmt).all())
+
+
 @bp.route("/queue")
 @login_required
 def queue():
     status_filter = request.args.get("status", "")
     with g.session as session:
         # Eager-load the message/destination relationships the template uses.
-        options = (selectinload(QueueJob.message), selectinload(QueueJob.destination))
-        if status_filter:
-            stmt = (
-                select(QueueJob)
-                .options(*options)
-                .where(QueueJob.status == status_filter)
-                .order_by(QueueJob.id.desc())
-                .limit(200)
-            )
-        else:
-            stmt = select(QueueJob).options(*options).order_by(QueueJob.id.desc()).limit(200)
-        jobs = session.scalars(stmt).all()
+        jobs = _queue_jobs(session, status_filter)
         counts = QueueJobRepository(session).counts()
     return render_template(
         "queue.html",
@@ -635,6 +668,27 @@ def queue():
         status_filter=status_filter,
         publishing_enabled=runtime.publishing_enabled,
     )
+
+
+@bp.route("/queue/data")
+@login_required
+def queue_data():
+    """Server-rendered row fragment for the live-updating queue table."""
+    status_filter = request.args.get("status", "")
+    with g.session as session:
+        jobs = _queue_jobs(session, status_filter)
+        counts = QueueJobRepository(session).counts()
+    response = make_response(
+        render_template(
+            "queue_rows.html",
+            jobs=jobs,
+            counts=counts,
+            status_filter=status_filter,
+            publishing_enabled=runtime.publishing_enabled,
+        )
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @bp.route("/queue/<int:job_id>/retry", methods=["POST"])

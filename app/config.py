@@ -74,7 +74,7 @@ class Config:
         self.telegram_phone: str | None = os.getenv("TELEGRAM_PHONE") or None
 
         # Developer attribution (central, easy to update)
-        self.developer_name: str = "MiAD"
+        self.developer_name: str = "MiAD & PARSA"
         self.developer_github: str = "https://github.com/nuctereadev"
         self.developer_github_username: str = "@nuctereadev"
 

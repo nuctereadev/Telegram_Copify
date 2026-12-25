@@ -21,6 +21,21 @@
         {{ form.footer_template() }}
       </div>
     </div>
+    <div class="form-row-3" style="margin-top:12px">
+      <div>
+        <label>{{ t('publish_delay') }}</label>
+        {{ form.publish_delay_seconds() }}
+      </div>
+      <div>
+        <label>{{ t('rate_max') }}</label>
+        {{ form.rate_limit_max() }}
+      </div>
+      <div>
+        <label>{{ t('rate_window') }}</label>
+        {{ form.rate_limit_window_seconds() }}
+      </div>
+    </div>
+    <p class="muted" style="margin:8px 0 0;font-size:12.5px">{{ t('dest_scheduling_hint') }}</p>
     <div style="margin-top:14px"><button class="btn primary">{{ t('add_destination_btn') }}</button></div>
   </form>
 </div>
@@ -29,16 +44,45 @@
   <div class="table-wrap">
     <table>
       <tr>
-        <th>{{ t('name') }}</th><th>{{ t('chat_id') }}</th><th>{{ t('status') }}</th><th>{{ t('rate_limit') }}</th><th>{{ t('actions') }}</th>
+        <th>{{ t('name') }}</th><th>{{ t('chat_id') }}</th><th>{{ t('status') }}</th>
+        <th>{{ t('publish_delay_short') }}</th><th>{{ t('rate_limit') }}</th><th>{{ t('actions') }}</th>
       </tr>
       {% for dest in destinations %}
       <tr>
         <td><b>{{ dest.name or dest.chat_id }}</b></td>
         <td class="mono">{{ dest.chat_id }}</td>
         <td><span class="badge {{ 'green' if dest.is_active else 'gray' }}">{{ t('active') if dest.is_active else t('paused') }}</span></td>
+        <td>{{ dest.publish_delay_seconds }}s</td>
         <td>{{ dest.rate_limit_max }}/{{ dest.rate_limit_window_seconds }}s</td>
         <td>
           <div class="btn-row">
+            <details class="row-edit">
+              <summary class="btn small">{{ t('edit') }}</summary>
+              <form method="post" action="{{ url_for('main.destination_edit', destination_id=dest.id) }}" class="edit-form">
+                {{ form.hidden_tag() }}
+                <label>{{ t('chat_id') }}</label>
+                {{ form.chat_id(value=dest.chat_id) }}
+                <label>{{ t('destination_name') }}</label>
+                {{ form.name(value=dest.name) }}
+                <label>{{ t('footer_template') }}</label>
+                <textarea name="footer_template" rows="3">{{ dest.footer_template or '' }}</textarea>
+                <div class="form-row-3">
+                  <div>
+                    <label>{{ t('publish_delay') }}</label>
+                    {{ form.publish_delay_seconds(value=dest.publish_delay_seconds) }}
+                  </div>
+                  <div>
+                    <label>{{ t('rate_max') }}</label>
+                    {{ form.rate_limit_max(value=dest.rate_limit_max) }}
+                  </div>
+                  <div>
+                    <label>{{ t('rate_window') }}</label>
+                    {{ form.rate_limit_window_seconds(value=dest.rate_limit_window_seconds) }}
+                  </div>
+                </div>
+                <div style="margin-top:10px"><button class="btn primary small">{{ t('save') }}</button></div>
+              </form>
+            </details>
             <form class="inline-form" method="post" action="{{ url_for('main.destination_toggle', destination_id=dest.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="btn small warn">{{ t('pause') if dest.is_active else t('resume') }}</button>
@@ -51,7 +95,7 @@
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="5" class="muted">{{ t('no_destinations') }}</td></tr>
+      <tr><td colspan="6" class="muted">{{ t('no_destinations') }}</td></tr>
       {% endfor %}
     </table>
   </div>

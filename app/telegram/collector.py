@@ -246,6 +246,17 @@ class CollectorWorker(threading.Thread):
                     ensure()
                 except Exception:
                     pass
+            # A connected-but-unauthorized client fails every resolve with an
+            # auth RPC error. Wait for the operator to sign in instead.
+            if not getattr(self.telethon, "authorized", True):
+                if source.connection_status != "auth_failed":
+                    source.connection_status = "auth_failed"
+                    source.connection_error = "Telegram account is not authorized (sign in from the Telegram page)"
+                    source.error_count = (source.error_count or 0) + 1
+                    logger.warning("source %s waiting for Telegram sign-in", source.username)
+                    emit("source_updated", {"source_id": source.id, "connection_status": source.connection_status})
+                self._cooldowns[source.id] = time.monotonic() + 15.0
+                return
             try:
                 entity = self.telethon.resolve_peer(identifier)
             except FloodWaitError as exc:
@@ -287,10 +298,11 @@ class CollectorWorker(threading.Thread):
             source.last_checked_at = utcnow()
 
             min_id = source.last_message_id or 0
+            max_id = 0  # 0 = no upper bound on the first (newest) page
             collected = 0
             try:
                 for _round in range(10):  # catch-up loop, bounded
-                    messages = self.telethon.fetch_messages(entity, min_id=min_id, limit=200)
+                    messages = self.telethon.fetch_messages(entity, min_id=min_id, max_id=max_id, limit=200)
                     if not messages:
                         break
                     for tg_message in reversed(messages):
@@ -300,7 +312,9 @@ class CollectorWorker(threading.Thread):
                             source.last_message_id = tg_message.id
                     if len(messages) < 200:
                         break
-                    min_id = messages[0].id
+                    # Messages arrive newest-first; continue with the page just
+                    # below the oldest message fetched so far.
+                    max_id = messages[-1].id - 1
             except TelegramNotConnectedError as exc:
                 reported = getattr(self.telethon, "connection_status", "disconnected")
                 source.connection_status = reported if reported in {

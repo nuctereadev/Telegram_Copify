@@ -265,6 +265,7 @@ def _parse_rule_value(rule_type: str, raw: str) -> object:
     items = [item.strip() for item in raw.split(",") if item.strip()]
     key_map = {
         "keyword_blacklist": "keywords",
+        "keyword_redact": "keywords",
         "keyword_whitelist": "keywords",
         "media_type": "kinds",
         "url_contains": "urls",
@@ -283,6 +284,9 @@ def filters_add():
     form = FilterForm()
     if not form.validate_on_submit():
         flash("Invalid rule.", "error")
+        return redirect(url_for("config.filters"))
+    if form.rule_type.data == "keyword_redact" and form.scope.data not in ("global", "source"):
+        flash("Keyword removal works for global or source scope only.", "error")
         return redirect(url_for("config.filters"))
     scope_id = int(form.scope_id.data) if form.scope_id.data else None
     try:
@@ -583,7 +587,9 @@ def settings():
             "global_rate_window": global_rate.get("window_seconds", 3600),
             "max_attempts": repo.get("queue.max_attempts", 5),
             "cross_source_dedupe": repo.get("dedupe.cross_source", False),
+            "smart_dedupe": repo.get("dedupe.smart_enabled", True),
             "publishing_enabled": repo.get("queue.publishing_enabled", True),
+            "strip_links": repo.get("processing.strip_links", False),
         }
     form = SettingsForm(data=data)
     safe_config = SimpleNamespace(
@@ -619,7 +625,9 @@ def settings_save():
         )
         repo.set("queue.max_attempts", form.max_attempts.data)
         repo.set("dedupe.cross_source", bool(form.cross_source_dedupe.data))
+        repo.set("dedupe.smart_enabled", bool(form.smart_dedupe.data))
         repo.set("queue.publishing_enabled", bool(form.publishing_enabled.data))
+        repo.set("processing.strip_links", bool(form.strip_links.data))
         AuditRepository(session).log("settings_update", actor=current_user.username, target_type="settings", details={"publishing_enabled": bool(form.publishing_enabled.data)})
         session.commit()
     emit("settings_updated", {"publishing_enabled": bool(form.publishing_enabled.data)})

@@ -81,6 +81,7 @@ class TelethonManager:
         self._stop_event = threading.Event()
         # Connection state, written by the loop thread and read across threads.
         self._connected = False
+        self._authorized = False
         self._state = STATE_DISCONNECTED
         self._connect_error: str | None = None
         self._connect_done = threading.Event()
@@ -97,6 +98,17 @@ class TelethonManager:
     @property
     def configured(self) -> bool:
         return bool(self.api_id and self.api_hash)
+
+    @property
+    def authorized(self) -> bool:
+        """Whether the user session is signed in (cached by the loop thread).
+
+        ``connected`` only proves the MTProto socket is up; without an
+        authorized session every resolve_peer call fails with an auth RPC
+        error. The collector uses this to wait for sign-in instead of
+        spamming Telegram with doomed requests.
+        """
+        return self._authorized
 
     @property
     def connected(self) -> bool:
@@ -152,6 +164,7 @@ class TelethonManager:
                 return
             self._stop_event.clear()
             self._connected = False
+            self._authorized = False
             self._state = STATE_CONNECTING
             self._connect_error = None
             self._connect_done.clear()
@@ -207,6 +220,7 @@ class TelethonManager:
         self._thread = None
         self._client = None
         self._connected = False
+        self._authorized = False
 
     def _run_loop(self) -> None:
         self._loop = asyncio.new_event_loop()
@@ -339,6 +353,7 @@ class TelethonManager:
             self._client = client
             await client.connect()
             if await client.is_user_authorized():
+                self._authorized = True
                 me = await client.get_me()
                 logger.info(
                     "Telethon connected and authorized: session=%s user_id=%s",
@@ -346,6 +361,7 @@ class TelethonManager:
                     getattr(me, "id", None),
                 )
             else:
+                self._authorized = False
                 logger.info("Telethon connected (not signed in yet): session=%s", self.session_name)
             self._connected = True
             self._connect_error = None
@@ -371,6 +387,12 @@ class TelethonManager:
         if self._last_reconnect_attempt is not None and now - self._last_reconnect_attempt < self._reconnect_backoff:
             return
         if self.connected:
+            client = self._client
+            if client is not None:
+                try:
+                    self._authorized = bool(await client.is_user_authorized())
+                except Exception:  # pragma: no cover - defensive; keeps the cached value
+                    pass
             self._connected = True
             self._connect_error = None
             self._state = STATE_CONNECTED
@@ -385,6 +407,7 @@ class TelethonManager:
         try:
             await client.connect()
             self._connected = True
+            self._authorized = bool(await client.is_user_authorized())
             self._connect_error = None
             self._reconnect_backoff = RECONNECT_BACKOFF_START
             self._last_reconnect_attempt = None
@@ -471,7 +494,8 @@ class TelethonManager:
         if self._client is None:
             return self.session_file.exists()
         # Session authorization is local state and must work while offline.
-        return bool(self._call_local(self._client.is_user_authorized(), timeout=10))
+        self._authorized = bool(self._call_local(self._client.is_user_authorized(), timeout=10))
+        return self._authorized
 
     def send_code(self, phone: str) -> str:
         """Send a login code; returns the phone_code_hash (needed for sign_in)."""
@@ -507,6 +531,7 @@ class TelethonManager:
         # Telethon's session.save() is synchronous local I/O; a drop
         # immediately after sign-in must not discard the authorization.
         client.session.save()
+        self._authorized = True
         restrict_sensitive_path(self.session_file)
         logger.info("Telegram sign-in complete (user_id=%s)", getattr(me, "id", None))
         return {
@@ -527,6 +552,7 @@ class TelethonManager:
         self.session_file.unlink(missing_ok=True)
         with self._lock:
             self._retry_disabled = False
+            self._authorized = False
             self._connect_error = None
             self._connect_done.clear()
             self._state = STATE_DISCONNECTED
@@ -579,9 +605,22 @@ class TelethonManager:
         client = self._ensure_request_ready()
         return self._call(client.get_entity(username), timeout=30)
 
-    def fetch_messages(self, entity, min_id: int = 0, limit: int = 100) -> list:
+    def fetch_messages(self, entity, min_id: int = 0, limit: int = 100, ids=None, max_id: int = 0) -> list:
+        """Fetch channel messages, newest first (Telethon order).
+
+        ``ids`` fetches exact message ids. Otherwise the range is
+        ``min_id``..``max_id`` (0 = unbounded on that side).
+        """
         client = self._ensure_request_ready()
-        return list(self._call(client.get_messages(entity, min_id=min_id, limit=limit), timeout=60))
+        if ids is not None:
+            # Telethon returns a single Message for a bare int; a list of ids
+            # always returns a list of messages.
+            ids = list(ids) if isinstance(ids, (list, tuple)) else [ids]
+            return list(self._call(client.get_messages(entity, ids=ids), timeout=60))
+        kwargs = {}
+        if max_id:
+            kwargs["max_id"] = max_id
+        return list(self._call(client.get_messages(entity, min_id=min_id, limit=limit, **kwargs), timeout=60))
 
     def download_media(self, message, file_path: str) -> str | None:
         """Download media attached to a message; returns path or None."""

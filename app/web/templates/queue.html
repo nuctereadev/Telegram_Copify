@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ t('queue_page') }}{% endblock %}
 {% block content %}
-<h1>{{ t('queue_page') }}</h1>
+<h1>{{ t('queue_page') }} <span class="muted" id="queue-last-updated" data-template="{{ t('last_updated') }}" style="font-size:12.5px;font-weight:400"></span></h1>
 
 <div class="card">
   <div class="btn-row" style="align-items:center; flex-wrap:wrap">
@@ -32,61 +32,9 @@
         <th>{{ t('job_id') }}</th><th>{{ t('message_id') }}</th><th>{{ t('destination') }}</th><th>{{ t('status') }}</th><th>{{ t('priority') }}</th><th>{{ t('attempts') }}</th>
         <th>{{ t('scheduled_at') }}</th><th>{{ t('error') }}</th><th>{{ t('published_ids') }}</th><th>{{ t('actions') }}</th>
       </tr>
-      {% for job in jobs %}
-      <tr>
-        <td class="mono">#{{ job.id }}</td>
-        <td>
-          <span class="mono">{{ t('msg_label') }} #{{ job.message.id }}</span><br>
-          <span class="muted">{{ (job.message.text or '')[:80] }}</span>
-        </td>
-        <td class="mono">{{ job.destination.chat_id }}</td>
-        <td>
-          {% set badge = {'pending': 'amber', 'processing': 'blue', 'published': 'green', 'needs_confirm': 'red', 'rejected': 'gray', 'dead': 'red', 'cancelled': 'gray', 'review': 'amber', 'failed': 'red'} %}
-          <span class="badge {{ badge.get(job.status, 'gray') }}">{{ job.status | status_label }}</span>
-          {% if job.status == 'needs_confirm' %}
-          <br><span class="muted">{{ t('manual_confirm_required') }}</span>
-          {% if job.uncertain_reason %}<br><span class="muted">{{ job.uncertain_reason[:120] | redact }}</span>{% endif %}
-          {% endif %}
-        </td>
-        <td>{{ job.priority }}</td>
-        <td>{{ job.attempts }}/{{ job.max_attempts }}</td>
-        <td class="muted">{{ job.next_attempt_at.strftime('%m-%d %H:%M:%S') if job.next_attempt_at else '-' }}</td>
-        <td class="muted" style="max-width:220px">
-          {% if job.error %}<span class="mono">{{ job.error[:120] | redact }}</span>{% else %}-{% endif %}
-        </td>
-        <td class="mono">
-          {{ job.published_message_ids_json or '-' }}
-          {% if job.candidate_message_ids_json %}<br><span class="muted">{{ t('candidate') }}: {{ job.candidate_message_ids_json }}</span>{% endif %}
-        </td>
-        <td>
-          {% if job.status == 'needs_confirm' %}
-          <form class="inline-form" method="post" action="{{ url_for('main.queue_confirm_published', job_id=job.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="text" name="message_ids" size="14" placeholder="{{ t('message_ids_ph') }}">
-            <button class="btn small success">{{ t('confirm_published') }}</button>
-          </form>
-          <form class="inline-form" method="post" action="{{ url_for('main.queue_reject_published', job_id=job.id) }}" data-confirm="{{ t('verify_no_publish_confirm') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn small warn">{{ t('reject_retry') }}</button>
-          </form>
-          {% endif %}
-          {% if job.status in ['dead', 'failed', 'rejected'] %}
-          <form class="inline-form" method="post" action="{{ url_for('main.queue_retry', job_id=job.id) }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn small success">{{ t('retry') }}</button>
-          </form>
-          {% endif %}
-          {% if job.status in ['pending', 'review', 'processing'] %}
-          <form class="inline-form" method="post" action="{{ url_for('main.queue_cancel', job_id=job.id) }}" data-confirm="{{ t('cancel_job_confirm') }}">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <button class="btn small danger">{{ t('cancel_job') }}</button>
-          </form>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr><td colspan="10" class="muted">{{ t('no_jobs') }}</td></tr>
-      {% endfor %}
+      <tbody id="queue-body" data-url="{{ url_for('main.queue_data', status=status_filter or None) }}">
+      {% include "queue_rows.html" %}
+      </tbody>
     </table>
   </div>
 </div>

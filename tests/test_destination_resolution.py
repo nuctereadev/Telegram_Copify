@@ -438,8 +438,8 @@ class _RecordingTelethon:
     def resolve_peer(self, entity):
         return entity
 
-    def fetch_messages(self, entity, min_id, limit):
-        return [SimpleNamespace(id=min_id + 1)]
+    def fetch_messages(self, entity, min_id=0, limit=100, ids=None, max_id=0):
+        return [SimpleNamespace(id=ids if ids is not None else min_id + 1)]
 
     def download_media(self, message, path):
         self.paths.append(path)
@@ -543,8 +543,8 @@ class _LocalFileTelethon:
     def resolve_peer(self, entity):
         return entity
 
-    def fetch_messages(self, entity, min_id, limit):
-        return [SimpleNamespace(id=min_id + 1)]
+    def fetch_messages(self, entity, min_id=0, limit=100, ids=None, max_id=0):
+        return [SimpleNamespace(id=ids if ids is not None else min_id + 1)]
 
     def download_media(self, message, path):
         Path(path).write_bytes(self.payload)

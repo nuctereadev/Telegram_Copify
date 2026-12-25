@@ -6,9 +6,53 @@ from app.processing.text_processor import (
     codepoint_to_utf16,
     entities_to_codepoint,
     entities_to_utf16,
+    normalize_markdown,
     process_text,
+    strip_links,
     utf16_to_codepoint,
 )
+
+
+def test_normalize_markdown_strips_bold_markers_and_adds_entities():
+    text, entities, changed = normalize_markdown(
+        "**Source:**\n**Source:**\nGhuuugg\nHuhjjj",
+        [{"type": "bold", "offset": 0, "length": 7}, {"type": "bold", "offset": 8, "length": 7}],
+    )
+    assert text == "Source:\nSource:\nGhuuugg\nHuhjjj"
+    assert entities == [
+        {"type": "bold", "offset": 0, "length": 7},
+        {"type": "bold", "offset": 8, "length": 7},
+    ]
+    assert changed
+
+
+def test_normalize_markdown_handles_italic_and_code():
+    text, entities, changed = normalize_markdown(
+        "say **hello** and __bye__ and `code` here", None
+    )
+    assert text == "say hello and bye and code here"
+    assert entities == [
+        {"type": "bold", "offset": 4, "length": 5},
+        {"type": "italic", "offset": 14, "length": 3},
+        {"type": "code", "offset": 22, "length": 4},
+    ]
+    assert changed
+
+
+def test_normalize_markdown_leaves_literal_asterisks_and_underscores():
+    for literal in ("2**2=4", "@my__channel__", "a_b_c", "** spaced **", "**\n**"):
+        text, entities, changed = normalize_markdown(literal, None)
+        assert (text, entities, changed) == (literal, None, False)
+
+
+def test_normalize_markdown_preserves_non_overlapping_entities():
+    text, entities, _ = normalize_markdown(
+        "go to https://t.me/foo and **bold**",
+        [{"type": "url", "offset": 6, "length": 15}],
+    )
+    assert text == "go to https://t.me/foo and bold"
+    assert {"type": "url", "offset": 6, "length": 16} in entities
+    assert {"type": "bold", "offset": 27, "length": 4} in entities
 
 
 def test_username_replacement():
@@ -110,3 +154,84 @@ def test_process_text_combines_replacement_and_footer():
     )
     assert result.text == "Follow @New\n\n---\n@New"
     assert len(result.applied_replacements) == 1
+
+
+def test_strip_links_removes_urls_and_keeps_rest():
+    result = strip_links("Check this: https://example.com/x?y=1 and t.me/channel now", None)
+    assert result.text == "Check this: and now"
+    assert result.changed
+    assert not result.entities
+
+
+def test_strip_links_keeps_trailing_punctuation():
+    result = strip_links("visit https://example.com. ادامه", None)
+    assert result.text == "visit. ادامه"
+
+
+def test_strip_links_removes_text_link_anchor():
+    result = strip_links(
+        "Click here for more",
+        [{"type": "text_link", "offset": 0, "length": 10, "url": "https://example.com"}],
+    )
+    assert result.text == "for more"
+    assert result.changed
+    assert not result.entities
+
+
+def test_strip_links_remaps_surrounding_entities():
+    text = "see https://t.me/foo now"
+    entities = [
+        {"type": "bold", "offset": 0, "length": 3},   # "see"
+        {"type": "url", "offset": 4, "length": 16},   # "https://t.me/foo"
+        {"type": "italic", "offset": 21, "length": 3},  # "now"
+    ]
+    result = strip_links(text, entities)
+    assert result.text == "see now"
+    assert result.entities == [
+        {"type": "bold", "offset": 0, "length": 3},
+        {"type": "italic", "offset": 4, "length": 3},
+    ]
+
+
+def test_strip_links_trims_entity_spanning_a_link():
+    text = "go to https://example.com quickly"
+    entities = [{"type": "bold", "offset": 6, "length": 27}]  # spans the URL + " quickly"
+    result = strip_links(text, entities)
+    assert result.text == "go to quickly"
+    assert result.entities == [{"type": "bold", "offset": 6, "length": 7}]  # "quickly"
+
+
+def test_strip_links_removes_mentions():
+    result = strip_links("برو به @tegfdd4 سر بزن", None)
+    assert result.text == "برو به سر بزن"
+    assert result.changed
+
+
+def test_strip_links_removes_mention_entities():
+    result = strip_links(
+        "see @someone here",
+        [{"type": "mention", "offset": 4, "length": 8}, {"type": "bold", "offset": 13, "length": 4}],
+    )
+    assert result.text == "see here"
+    assert result.entities == [{"type": "bold", "offset": 4, "length": 4}]
+
+
+def test_strip_links_unchanged_without_links():
+    text = "plain text without anything"
+    entities = [{"type": "bold", "offset": 0, "length": 5}]
+    result = strip_links(text, entities)
+    assert not result.changed
+    assert result.text == text
+    assert result.entities == entities
+
+
+def test_strip_links_persian_text():
+    result = strip_links("لینک را ببینید https://t.me/testtest152dew ممنون", None)
+    assert result.text == "لینک را ببینید ممنون"
+    assert result.changed
+
+
+def test_strip_links_only_link_becomes_empty():
+    result = strip_links("https://example.com/a", None)
+    assert result.text == ""
+    assert result.changed

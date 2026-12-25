@@ -77,8 +77,8 @@ class DestinationForm(FlaskForm):
 
 
 class RouteForm(FlaskForm):
-    source_id = StringField("Source", validators=[DataRequired()])
-    destination_id = StringField("Destination", validators=[DataRequired()])
+    source_id = SelectField("Source", coerce=int, validators=[DataRequired()])
+    destination_id = SelectField("Destination", coerce=int, validators=[DataRequired()])
     review_threshold = IntegerField("Review threshold (optional)", validators=[Optional(), NumberRange(min=0, max=1000)])
     reject_threshold = IntegerField("Reject threshold (optional)", validators=[Optional(), NumberRange(min=0, max=1000)])
 
@@ -115,7 +115,8 @@ class FilterForm(FlaskForm):
     rule_type = SelectField(
         "Rule type",
         choices=[
-            ("keyword_blacklist", "Keyword blacklist"),
+            ("keyword_redact", "Remove keywords from text (message still sent)"),
+            ("keyword_blacklist", "Block messages containing keywords"),
             ("keyword_whitelist", "Keyword whitelist"),
             ("min_text_length", "Minimum text length"),
             ("max_text_length", "Maximum text length"),
@@ -192,7 +193,9 @@ class SettingsForm(FlaskForm):
     global_rate_window = IntegerField("Global window (seconds)", validators=[NumberRange(min=60, max=604800)], default=3600)
     max_attempts = IntegerField("Max attempts per job", validators=[NumberRange(min=1, max=20)], default=5)
     cross_source_dedupe = BooleanField("Detect similar content across different sources", default=False)
+    smart_dedupe = BooleanField("Skip duplicate posts (smart detection)", default=True)
     publishing_enabled = BooleanField("Publishing enabled", default=True)
+    strip_links = BooleanField("Remove links and usernames from posts", default=False)
 
 
 class ReviewEditForm(FlaskForm):

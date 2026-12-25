@@ -366,6 +366,10 @@ def error_is_uncertain_send(error: Exception) -> bool:
     if isinstance(error, FloodWaitError):
         return False
     if isinstance(error, ApiError) and error.code == 0:
+        # Local media-download failures never reached the Bot API, so no
+        # message could have been sent; they must stay ordinary retries.
+        if getattr(error, "method", "") == "download":
+            return False
         description = error.description.lower()
         return any(
             hint in description
@@ -379,6 +383,9 @@ def error_is_retryable(error: ApiError) -> bool:
     if error.code == 429:
         return True
     if error.code >= 500:
+        return True
+    # Local media-download failures never reached Telegram; retry them.
+    if getattr(error, "method", "") == "download":
         return True
     # Transient "try again later" responses
     if "try again later" in error.description.lower():

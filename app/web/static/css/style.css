@@ -468,6 +468,9 @@ input:focus, select:focus, textarea:focus {
 textarea { min-height: 84px; resize: vertical; }
 .form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .form-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; }
+.threshold-pair { display: flex; gap: 10px; align-items: flex-end; }
+.threshold-pair > div { flex: 1; min-width: 0; }
+.threshold-pair .muted.small { display: block; font-size: 12px; margin-bottom: 4px; }
 @media (max-width: 640px) { .form-row, .form-row-3 { grid-template-columns: minmax(0, 1fr); } }
 .checkbox-row { display: flex; align-items: center; gap: 8px; margin-block-start: 12px; }
 .checkbox-row input { width: auto; }

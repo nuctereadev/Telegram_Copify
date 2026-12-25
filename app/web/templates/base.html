@@ -21,8 +21,8 @@
 
 {% macro language_switcher() %}
 <div class="lang-switch" role="group" aria-label="{{ t('language') }}">
-  <a href="{{ url_for('main.set_language', lang='fa') }}" class="seg-btn {{ 'active' if lang == 'fa' else '' }}" lang="fa" hreflang="fa" aria-label="فارسی" {{ 'aria-current=true' if lang == 'fa' else '' }}>FA</a>
-  <a href="{{ url_for('main.set_language', lang='en') }}" class="seg-btn {{ 'active' if lang == 'en' else '' }}" lang="en" hreflang="en" aria-label="English" {{ 'aria-current=true' if lang == 'en' else '' }}>EN</a>
+  <a href="{{ url_for('main.set_language', lang='fa', next=request.full_path if request.query_string else request.path) }}" class="seg-btn {{ 'active' if lang == 'fa' else '' }}" lang="fa" hreflang="fa" aria-label="فارسی" {{ 'aria-current=true' if lang == 'fa' else '' }}>FA</a>
+  <a href="{{ url_for('main.set_language', lang='en', next=request.full_path if request.query_string else request.path) }}" class="seg-btn {{ 'active' if lang == 'en' else '' }}" lang="en" hreflang="en" aria-label="English" {{ 'aria-current=true' if lang == 'en' else '' }}>EN</a>
 </div>
 {% endmacro %}
 

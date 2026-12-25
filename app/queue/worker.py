@@ -25,7 +25,7 @@ from app.logging_config import get_logger
 from app.models import Destination, Message, QueueJob, Route, Source, utcnow
 from app.processing.pipeline import _sync_message_status
 from app.processing.text_replacement import apply_text_rules, rule_from_model
-from app.processing.text_processor import ProcessedText, append_footer
+from app.processing.text_processor import ProcessedText, append_footer, normalize_markdown, strip_links
 from app.processing.rewriter import rewrite_text
 from app.ai.provider import AIProvider
 from app.queue.publish_journal import delete as delete_publish_journal
@@ -107,7 +107,20 @@ def build_processed_text(session: Session, message: Message, route: Route, desti
         )
     ]
     entities = json.loads(message.entities_json) if message.entities_json else None
-    replacement = apply_text_rules(message.text or "", entities, rules)
+    text, entities, markdown_changed = normalize_markdown(message.text or "", entities)
+
+    # Strip links/usernames from the RECEIVED post first, so anything the
+    # admin configured (replacement rules, footers) is appended afterwards
+    # and survives untouched.
+    strip_changed = False
+    if settings.get("processing.strip_links", False):
+        link_result = strip_links(text, entities)
+        if link_result.changed:
+            text = link_result.text
+            entities = link_result.entities
+            strip_changed = True
+
+    replacement = apply_text_rules(text, entities, rules)
     footer = destination.footer_template or settings.get("footer.global_template")
     source = session.get(Source, message.source_id)
     footer_result = append_footer(
@@ -122,7 +135,7 @@ def build_processed_text(session: Session, message: Message, route: Route, desti
     )
     text = footer_result.text
     entities = footer_result.entities
-    changed = replacement.changed or footer_result.changed
+    changed = strip_changed or markdown_changed or replacement.changed or footer_result.changed
 
     # AI rewriting (effective settings: route -> destination -> global)
     settings = SettingsRepository(session)
@@ -249,6 +262,19 @@ class PublisherWorker(threading.Thread):
             session.commit()
 
             processed = build_processed_text(session, message, job.route, destination)
+            if (
+                SettingsRepository(session).get("processing.strip_links", False)
+                and processed.changed
+                and not (processed.text or "").strip()
+                and message.content_type == "text"
+            ):
+                # The post consisted only of links/usernames; nothing left to send.
+                message.status = "filtered"
+                message.reject_reason = "Post contained only links or usernames (removed by strip-links setting)"
+                jobs_repo.set_status(job.id, "cancelled")
+                session.commit()
+                logger.info("job=%s cancelled: post contained only links", job.id)
+                return
             waited = self.rate_limiter.acquire(job.destination_id, extra_delay=destination.publish_delay_seconds or 0)
             if waited > 0:
                 logger.info("rate-limited job=%s waited %.1fs", job.id, waited)

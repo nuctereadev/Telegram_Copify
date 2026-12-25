@@ -136,6 +136,23 @@ def test_connect_client_success_sets_state(monkeypatch):
     assert manager.connected is True
 
 
+def test_authorized_reflects_user_session(monkeypatch):
+    monkeypatch.setattr(telethon, "TelegramClient", FakeClient)
+    manager = make_manager(session_name="t-authorized")
+    assert manager.authorized is False  # unknown before any connection
+
+    asyncio.run(manager._connect_client())
+    assert manager.connected is True
+    assert manager.authorized is False  # connected but not signed in
+
+    manager._client.authorized = True
+    asyncio.run(manager._reconnect_client())  # re-reads the session state
+    assert manager.authorized is True
+
+    manager.stop()
+    assert manager.authorized is False
+
+
 def test_connect_client_failure_sets_error_and_never_logs_secrets(monkeypatch, caplog):
     class BrokenClient(FakeClient):
         async def connect(self):

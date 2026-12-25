@@ -19,7 +19,7 @@ from app.events import emit
 from app.logging_config import get_logger
 from app.models import AdDetection, Destination, Message, QueueJob, Review, Route, Source, utcnow
 from app.processing.ad_detector import Detection, build_detector
-from app.processing.duplicates import text_hash
+from app.processing.duplicates import content_hash, text_hash
 from app.processing.filters import FilterContext, FilterEngine
 from app.processing.text_processor import remap_entities_after_edit
 from app.repositories import (
@@ -449,6 +449,23 @@ def process_collected_message(session: Session, message_id: int) -> str:
         session.flush()
         return "rejected"
 
+    # Keyword-removal rules rewrite the text instead of dropping the message.
+    new_text = getattr(filter_result, "modified_text", None)
+    if new_text is not None and new_text != message.text:
+        entities = json.loads(message.entities_json) if message.entities_json else None
+        remapped = remap_entities_after_edit(message.text, entities, new_text) if entities else None
+        media_items = [
+            {"kind": item.kind, **json.loads(item.attributes_json or "{}")}
+            for item in message.media_items
+        ]
+        message.text = new_text
+        message.entities_json = json.dumps(remapped) if remapped else None
+        message.content_hash = content_hash(message.content_type, new_text, media_items)
+        message.normalized_text_hash = text_hash(new_text)
+        ActivityRepository(session).log("text_redacted", {"message_id": message.id})
+        emit("message_updated", {"message_id": message.id, "redacted": True})
+        session.flush()
+
     # 2. Cross-source duplicate detection (optional).
     if settings.get("dedupe.cross_source", False):
         hash_value = text_hash(message.text)
@@ -506,6 +523,8 @@ def process_collected_message(session: Session, message_id: int) -> str:
                 _no_jobs_reason(decisions, f"ad_rejected_by_route (score={detection.score})"),
                 "message_filtered",
             )
+        elif decisions and all(d["decision"] == "duplicate" for d in decisions):
+            _record_rejection(session, message, "duplicate: smart_duplicate", "message_duplicate")
         elif decisions:
             _record_rejection(session, message, f"ad_rejected_by_route (score={detection.score})", "ad_rejected")
         else:

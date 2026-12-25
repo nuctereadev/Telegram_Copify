@@ -36,9 +36,19 @@
       {{ form.cross_source_dedupe() }}
     </div>
     <div class="form-row">
+      <label>{{ t('smart_dedupe') }}</label>
+      {{ form.smart_dedupe() }}
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:12.5px">{{ t('smart_dedupe_hint') }}</p>
+    <div class="form-row">
       <label>{{ t('publishing_enabled') }}</label>
       {{ form.publishing_enabled() }}
     </div>
+    <div class="form-row">
+      <label>{{ t('strip_links') }}</label>
+      {{ form.strip_links() }}
+    </div>
+    <p class="muted" style="margin:10px 0 0;font-size:12.5px">{{ t('strip_links_hint') }}</p>
     <div style="margin-top:14px"><button class="btn primary">{{ t('save_settings') }}</button></div>
   </form>
 </div>
